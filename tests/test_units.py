@@ -6,7 +6,8 @@ from bayagentteam.adapters.github import MARK, parse_commands
 from bayagentteam.core.config import expand_env, load_pack
 from bayagentteam.core.errors import ConfigError
 from bayagentteam.core.models import Decision
-from bayagentteam.core.roles import load_role
+from bayagentteam.core.prompts import assemble
+from bayagentteam.core.roles import load_role, load_skills
 from bayagentteam.engine.decisions import settle
 from bayagentteam.validate import _check_workflow, validate
 
@@ -88,3 +89,17 @@ def test_example_pack_validates(tmp_path, monkeypatch):
     monkeypatch.setenv("HELLO_APP_PATH", str(tmp_path))
     errs, _ = validate(load_pack(Path(__file__).parent.parent / "examples/hello-pack"))
     assert errs == []
+
+
+def test_role_loads_only_its_own_skills_and_missing_skill_fails_validation(tmp_path):
+    cfg = _pack(tmp_path, {"backend": "---\nname: backend\nextends: backend\nskills: [anti-slop]\n---\nx"})
+    (tmp_path / "skills/anti-slop").mkdir(parents=True)
+    (tmp_path / "skills/anti-slop/SKILL.md").write_text("---\nname: anti-slop\ndescription: d\n---\nNo purple gradients.")
+    role = load_role(cfg, "backend")
+    sk = load_skills(cfg, role)
+    assert sk[0][0] == "anti-slop" and sk[0][1] == "No purple gradients." and sk[0][2] == (tmp_path / "skills/anti-slop").resolve()
+    text = assemble(role, cfg.root, {}, [], sk)
+    assert "## Skill: anti-slop" in text and "description: d" not in text
+    assert "## Skill" not in assemble(load_role(cfg, "qa"), cfg.root, {}, [], [])  # other roles stay lean
+    (tmp_path / "skills/anti-slop/SKILL.md").unlink()
+    assert any("unknown skill 'anti-slop'" in e for e in validate(cfg)[0])

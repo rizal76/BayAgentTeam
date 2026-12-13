@@ -37,7 +37,7 @@ Then open the PR, read the plan comment on the ticket, and comment `/approve`, `
 | Thing | Where | Notes |
 | --- | --- | --- |
 | Pack | `project.yaml` | repos (path, kind, `test_cmd`, optional `github`), board, owner logins, limits |
-| Role | `roles/<name>.md` | `kind: chat` (no tools, returns text/JSON) or `worker` (edits one repo's worktree). `extends:` a library role; `+key` appends to a list |
+| Role | `roles/<name>.md` | `kind: chat` (no tools, returns text/JSON) or `worker` (edits one repo's worktree). `extends:` a library role; `+key` appends to a list; `skills: [name]` loads those skills into this role only (ADR 0014) |
 | Workflow | `workflows/<name>.yaml` | nodes + edges; picked per ticket by `when: {labels_any: [...]}`; the last rule is the default |
 | Layers | pack > `~/.bayagentteam/library` > built-in | first match wins |
 | Memory | SQLite notes, scopes `owner` / `role` / `project` | written only by a validated curator after your `/changes` feedback; `memory list|forget|seed` |

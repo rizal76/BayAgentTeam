@@ -12,7 +12,7 @@ from ..core.errors import RuntimeFailure, UsageCapExceeded
 from ..core.models import Role, RunRequest, RunResult, Ticket
 from ..core.ports import Ports
 from ..core.prompts import assemble
-from ..core.roles import load_role
+from ..core.roles import load_role, load_skills
 from ..knowledge.service import KnowledgeService
 from ..memory.service import MemoryService
 from .store import Store
@@ -57,7 +57,7 @@ class Context:
     def system_for(self, role: Role, query: str) -> str:
         notes = self.memory.load(role.name, list(role.memory_read))
         passages = self.knowledge.search(role.knowledge, query) if role.knowledge else []
-        return assemble(role, self.project.root, notes, passages)
+        return assemble(role, self.project.root, notes, passages, load_skills(self.project, role))
 
     def env_for_repos(self) -> dict[str, str]:
         return {f"BAT_REPO_PATH_{k.upper()}": str(self.project.expand(r.path)) for k, r in self.project.repos.items()}
@@ -78,7 +78,7 @@ class Context:
         worker = role.kind == "worker"
         req = RunRequest(
             role=role.name, prompt=prompt, system=self.system_for(role, query or prompt), cwd=cwd or self.scratch(),
-            add_dirs=add_dirs or [], tools=role.tools if worker else [], deny=role.deny if worker else [], schema=schema,
+            add_dirs=[*(add_dirs or []), *(str(d) for _, _, d in load_skills(self.project, role))], tools=role.tools if worker else [], deny=role.deny if worker else [], schema=schema,
             model=role.model, max_turns=role.max_turns, meta=meta or {})
         with self.runtime_slot(), self.ports.tracer.span(node, role=role.name, project=self.project.name, run=self.current_run) as sp:
             res = self.ports.runtime.run(req)

@@ -8,8 +8,10 @@ from .models import Role
 CAP = 6000
 
 
-def assemble(role: Role, root: Path, notes: dict, passages: list) -> str:
+def assemble(role: Role, root: Path, notes: dict, passages: list, skills: list | None = None) -> str:
     parts = [role.prompt]
+    for name, body, folder in skills or []:
+        parts.append(f"## Skill: {name}\nFollow this skill when it applies. Its folder is {folder} (read references/ files from there on demand).\n\n{body}")
     for rel in role.always_load:
         f = root / rel
         if f.is_file():

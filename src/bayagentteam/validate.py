@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .core.config import ProjectConfig, find_workflow, load_workflow
 from .core.errors import ConfigError
-from .core.roles import list_role_names, load_role
+from .core.roles import find_skill, list_role_names, load_role
 from .plugins import adapters
 
 
@@ -47,6 +47,9 @@ def validate(cfg: ProjectConfig) -> tuple[list[str], list[str]]:
         for kname in r.knowledge:
             if kname not in cfg.knowledge:
                 errs.append(f"role {r.name}: unknown knowledge source {kname!r}")
+        for s in r.skills:
+            if not find_skill(cfg, s):
+                errs.append(f"role {r.name}: unknown skill {s!r}")
         if r.kind == "worker" and not any(rk.kind in r.repo_kinds for rk in cfg.repos.values()):
             warns.append(f"role {r.name}: no repo of kinds {r.repo_kinds}; it can never run in this project")
     for rule in cfg.workflows:

@@ -9,7 +9,7 @@ from .config import ProjectConfig, _builtin
 from .errors import ConfigError
 from .models import Role
 
-_LIST_KEYS = {"repo_kinds", "tools", "deny", "knowledge", "always_load"}
+_LIST_KEYS = {"repo_kinds", "tools", "deny", "knowledge", "always_load", "skills"}
 
 
 def layers(cfg: ProjectConfig) -> list[tuple[str, Path]]:
@@ -74,7 +74,7 @@ def load_role(cfg: ProjectConfig, name: str) -> Role:
             model=fm.get("model", cfg.settings.default_model), max_turns=fm.get("max_turns", cfg.limits.worker_max_turns),
             tools=fm["tools"], deny=fm["deny"],
             memory_read=mem.get("read", ["owner", "role", "project"]), memory_write=mem.get("write", ["role", "project"]),
-            knowledge=fm["knowledge"], always_load=fm["always_load"], output=fm.get("output", "markdown"), prompt=body,
+            knowledge=fm["knowledge"], always_load=fm["always_load"], skills=fm["skills"], output=fm.get("output", "markdown"), prompt=body,
         )
     except KeyError as e:
         raise ConfigError(f"role {name!r}: missing {e}") from e
@@ -82,3 +82,27 @@ def load_role(cfg: ProjectConfig, name: str) -> Role:
 
 def list_role_names(cfg: ProjectConfig) -> list[str]:
     return sorted({p.stem for _, d in layers(cfg) if d.is_dir() for p in d.glob("*.md")})
+
+
+SKILL_CAP = 24000
+
+
+def find_skill(cfg: ProjectConfig, name: str) -> Path | None:
+    """A skill is a folder with SKILL.md. Layers: pack > ~/.bayagentteam/library > the owner's own ~/.claude/skills."""
+    for base in (cfg.root / "skills", Path.home() / ".bayagentteam/library/skills", Path.home() / ".claude/skills"):
+        if (base / name / "SKILL.md").is_file():
+            return (base / name).resolve()
+    return None
+
+
+def load_skills(cfg: ProjectConfig, role: Role) -> list[tuple[str, str, Path]]:
+    """(name, body without front matter, folder) for each skill the role lists."""
+    out = []
+    for n in role.skills:
+        d = find_skill(cfg, n)
+        if not d:
+            raise ConfigError(f"role {role.name!r}: skill {n!r} not found (looked in pack/skills, library/skills, ~/.claude/skills)")
+        text = (d / "SKILL.md").read_text()
+        body = text.split("---", 2)[2] if text.startswith("---") and text.count("---") >= 2 else text
+        out.append((n, body.strip()[:SKILL_CAP], d))
+    return out

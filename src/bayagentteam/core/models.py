@@ -58,6 +58,7 @@ class Role(BaseModel):
     memory_write: list[Scope] = ["role", "project"]
     knowledge: list[str] = []
     always_load: list[str] = []
+    skills: list[str] = []  # skill names loaded into this role's prompt only
     output: str = "markdown"  # markdown | json:<schema> | pr
     prompt: str = ""
 

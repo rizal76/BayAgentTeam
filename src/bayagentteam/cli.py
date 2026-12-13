@@ -112,7 +112,7 @@ def cmd_roles(args) -> int:
         print(f"[{cfg.name}]")
         for n in list_role_names(cfg):
             r = load_role(cfg, n)
-            print(f"  {n:14} {r.kind:7} layer={r.layer:8} model={r.model:7} repo_kinds={r.repo_kinds}")
+            print(f"  {n:14} {r.kind:7} layer={r.layer:8} model={r.model:7} repo_kinds={r.repo_kinds} skills={r.skills}")
     return 0
 
 
