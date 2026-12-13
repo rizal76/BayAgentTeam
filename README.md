@@ -65,7 +65,7 @@ Guards sit outside the model. Branch protection is the real wall: protect your b
 
 ## Status: v0.1
 
-Built and tested: the engine, SDLC and chat workflows, multi-repo tickets with per-PR decisions, local-branch mode, memory, GitHub adapters, Claude CLI runtime, `validate` / `doctor` / `once` / `run`. 32 unit and graph tests, plus an end-to-end test against real private GitHub repos (`pytest -m e2e`, see `tests/e2e`). The model-backed path was run once end to end on a sandbox repo.
+Built and tested: the engine, SDLC and chat workflows, multi-repo tickets with per-PR decisions, local-branch mode, memory, GitHub adapters, Claude CLI runtime, `validate` / `doctor` / `once` / `run`. 34 unit and graph tests, plus an end-to-end test against real private GitHub repos (`pytest -m e2e`, see `tests/e2e`). The model-backed path was run once end to end on a sandbox repo.
 
 Not in v0.1 (see [ADR 0013](docs/adr/0013-v0-1-scope-and-known-gaps.md)): Postgres, Langfuse, webhooks, Claude Agent SDK adapter, local embeddings, MCP grants per role, per-repo leases, cross-repo integration checks.
 
