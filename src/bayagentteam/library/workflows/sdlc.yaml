@@ -1,0 +1,37 @@
+# Plan -> (owner gate when risky) -> steps per repo -> review -> PRs -> owner gate -> finish.
+# Agents never merge. Remove nothing before `open_prs`/`gate`: validation requires the gate.
+name: sdlc
+start: plan
+nodes:
+  plan:        {use: plan, role: tech_lead}
+  plan_gate:   {use: owner_gate, stage: plan}
+  pick_step:   {use: pick_step}
+  implement:   {use: implement}
+  verify:      {use: verify}
+  commit_step: {use: commit_step}
+  review:      {use: review, role: tech_lead}
+  open_prs:    {use: open_prs}
+  gate:        {use: owner_gate, stage: owner}
+  finish:      {use: finish}
+  rejected:    {use: rejected}
+  blocked:     {use: block}
+edges:
+  - {from: plan,        to: plan_gate}
+  - {from: plan_gate,   to: pick_step,   when: approve}
+  - {from: plan_gate,   to: plan,        when: changes}
+  - {from: plan_gate,   to: rejected,    when: reject}
+  - {from: pick_step,   to: implement,   when: step}
+  - {from: pick_step,   to: review,      when: none_left}
+  - {from: implement,   to: verify}
+  - {from: verify,      to: commit_step, when: pass}
+  - {from: verify,      to: implement,   when: retry}
+  - {from: verify,      to: blocked,     when: exhausted}
+  - {from: commit_step, to: pick_step}
+  - {from: review,      to: open_prs}
+  - {from: open_prs,    to: gate}
+  - {from: gate,        to: finish,      when: approve}
+  - {from: gate,        to: pick_step,   when: changes}
+  - {from: gate,        to: rejected,    when: reject}
+  - {from: finish,      to: END}
+  - {from: rejected,    to: END}
+  - {from: blocked,     to: END}

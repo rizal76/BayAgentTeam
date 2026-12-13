@@ -1,0 +1,17 @@
+# Smallest useful pack. Copy it, then edit. `bayagentteam init` writes a similar one.
+name: hello
+owner:
+  github_logins: [your-github-login]   # only these can file agent tickets and decide
+board:
+  mode: central
+  repo: your-github-login/hello-board  # a private repo that only holds tickets
+repos:
+  app:
+    github: your-github-login/hello-app   # omit (null) to stay in local-branch mode
+    kind: service
+    path: ${HELLO_APP_PATH}               # your clone
+    base: main
+    setup_cmd: pip install -e .
+    test_cmd: python -m pytest -q
+workflows:
+  - {file: sdlc}
