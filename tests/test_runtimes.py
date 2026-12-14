@@ -120,3 +120,11 @@ def test_gateway_env_is_passed_and_never_shares_the_subscription_login(world, mo
     spec = RuntimeSpec(type="claude_cli", env={"CLAUDE_CODE_USE_BEDROCK": "1"})
     named = ClaudeCli(world.cfg, spec=spec)._env()
     assert named["CLAUDE_CODE_USE_BEDROCK"] == "1" and "ANTHROPIC_BASE_URL" not in named
+
+
+def test_agents_never_inherit_the_runners_database_or_langfuse_secrets(world, monkeypatch):
+    monkeypatch.setenv("BAT_DATABASE_URL", "postgresql://bat:pw@h/db")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-x")
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-x")
+    env = ClaudeCli(world.cfg)._env()
+    assert "BAT_DATABASE_URL" not in env and "LANGFUSE_SECRET_KEY" not in env

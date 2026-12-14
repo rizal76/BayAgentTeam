@@ -19,6 +19,9 @@ HERMETIC = ["--setting-sources", "project", "--disable-slash-commands", "--stric
 _RATE = re.compile(r"usage limit|rate.?limit|limit reached|429|overloaded|too many requests", re.I)
 _AUTH = re.compile(r"not logged in|please run /login|invalid api key|authentication|oauth token|credentials", re.I)
 _EXPIRED = re.compile(r"expired|revoked", re.I)
+# The runner needs these; the agents it launches (and the shell commands they run) must not see them.
+# An API key would also bypass the subscription.
+PRIVATE_ENV = {"ANTHROPIC_API_KEY", "BAT_DATABASE_URL", "LANGFUSE_SECRET_KEY"}
 
 
 class ClaudeCli:
@@ -27,7 +30,7 @@ class ClaudeCli:
         self.extra_env = dict(spec.env if spec else cfg.runtime.env)  # e.g. ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_BEDROCK
 
     def _env(self) -> dict[str, str]:
-        env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"} | self.extra_env  # an API key would bypass the subscription
+        env = {k: v for k, v in os.environ.items() if k not in PRIVATE_ENV} | self.extra_env
         if self.extra_env and "CLAUDE_CONFIG_DIR" not in self.extra_env:
             # Another endpoint must never receive the owner's stored subscription login: the CLI prefers it over an API key.
             d = self.cfg.expand(self.cfg.settings.work_root) / self.cfg.name / "claude-config-gateway"

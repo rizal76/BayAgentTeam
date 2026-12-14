@@ -29,4 +29,4 @@ project pack (data)  ──►  core (engine, nodes, roles, memory)  ──►  
 
 Each is an ADR: Claude CLI instead of the Agent SDK (0002), synchronous runtime (0010), no embeddings (0007), memory in plain SQLite instead of LangGraph Store (0007), `fingerprint()` instead of `untouched()` on the workspace port (0004), local-branch mode (0009).
 
-Further: v0.2 changes are ADRs 0014 (skills), 0015 (Postgres), 0016 (Langfuse), 0017 (other models). Diagram sources are in `docs/diagrams/` (Archify JSON; see the README).
+Further: v0.2 changes are ADRs 0014 (skills), 0015 (Postgres), 0016 (Langfuse), 0017 (other models), 0018 (reference deployment). Diagram sources are in `docs/diagrams/` (Archify JSON; see the README).

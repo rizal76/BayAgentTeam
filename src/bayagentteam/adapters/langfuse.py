@@ -80,6 +80,7 @@ class LangfuseTracer(JsonlTracer):
         a = {"langfuse.trace.name": f"{self.project} run {rec.get('run')}" if rec.get("run") is not None else name,
              "langfuse.session.id": f"{rec.get('project', self.project)}:{rec['run']}" if rec.get("run") is not None else None,
              "langfuse.observation.metadata.role": rec.get("role"), "langfuse.observation.metadata.turns": rec.get("turns"),
+             "langfuse.observation.metadata.paused": "true" if rec.get("paused") else None,
              "langfuse.observation.level": "ERROR" if rec.get("error") or rec.get("ok") is False else "DEFAULT",
              "langfuse.observation.status_message": rec.get("error")}
         if rec.get("model"):  # a Claude call, not a graph node

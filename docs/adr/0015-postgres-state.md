@@ -14,8 +14,11 @@ ADR 0003 started on SQLite because v0.1 was one owner on one machine. The target
 - Run ids are `bigserial`; money-like columns are `double precision`.
 - SQLite remains the zero-setup default (`init`, the hello pack, tests) and is the same code path.
 
+## Moving an existing SQLite install
+`bayagentteam migrate-state [--from file.db] [--to postgresql://...]` copies runs, usage log and memory notes. The source is opened read-only (keep it as the rollback copy), rows already in the target are left alone so it is safe to repeat, and the id sequences are moved past the copied ids. Leases (transient) and graph checkpoints (finished runs are not resumed) are not copied. Rollback is unsetting `BAT_DATABASE_URL`.
+
 ## Consequences
 + Multi-machine runners, one source of truth, ordinary backups.
-+ The whole test suite runs on both backends: set `BAT_TEST_DATABASE_URL` and each test gets its own schema.
++ The whole test suite runs on both backends: set `BAT_TEST_DATABASE_URL` and each test gets its own schema. Verified on Postgres 17 in a podman container and in CI.
 - Another service to run. Migrations are `create table if not exists`: there is no schema-evolution tool yet, so a column change needs a manual migration until one is added.
 - A statement is retried after a reconnect; the writes are idempotent by design (ADR 0005), but a retried `insert into runs` could create a second run row if the first commit landed before the connection died.

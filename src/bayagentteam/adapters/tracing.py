@@ -18,7 +18,10 @@ class JsonlTracer:
         try:
             yield rec  # callers add fields (turns, usage) before the span closes
         except Exception as e:
-            rec["error"] = f"{type(e).__name__}: {e}"[:300]
+            if type(e).__name__ in ("GraphInterrupt", "NodeInterrupt"):  # a human gate pausing the graph is not a failure
+                rec["paused"] = True
+            else:
+                rec["error"] = f"{type(e).__name__}: {e}"[:300]
             raise
         finally:
             rec["seconds"] = round(time.time() - t0, 2)

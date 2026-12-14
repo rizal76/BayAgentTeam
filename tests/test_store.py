@@ -55,3 +55,24 @@ def test_postgres_reconnects_after_the_server_drops_the_connection():
     with psycopg.connect(os.environ["BAT_TEST_DATABASE_URL"], autocommit=True) as admin:
         admin.execute("select pg_terminate_backend(pid) from pg_stat_activity where pid = %s", (s.db.info.backend_pid,))
     assert s.run_create("p", "o/b", 2, "sdlc")[0]
+
+
+def test_migrate_sqlite_copies_state_once_and_keeps_ids_moving(target, tmp_path):
+    from bayagentteam.engine.migrate import migrate_sqlite
+
+    src = Store(str(tmp_path / "old.db"))
+    rid, thread = src.run_create("kay", "o/b", 4, "sdlc")
+    src.usage_add(rid, "plan", "tech_lead", "sonnet", 2, 0.5)
+    src.run_set(rid, "done")
+    src.run_create("other", "o/b", 1, "sdlc")
+    src.note_put("kay", "role", "coach", "answer from the book", id="n1")
+    dst = Store(target)
+    first = migrate_sqlite(str(tmp_path / "old.db"), dst, project="kay")
+    assert first == {"runs": {"found": 1, "copied": 1}, "usage_log": {"found": 1, "copied": 1}, "notes": {"found": 1, "copied": 1}}
+    again = migrate_sqlite(str(tmp_path / "old.db"), dst, project="kay")
+    assert all(v["copied"] == 0 for v in again.values())                              # safe to repeat
+    row = dst.run_latest("kay", "o/b", 4)
+    assert row["thread_id"] == thread and row["status"] == "done" and abs(row["usage_estimate"] - 0.5) < 1e-9
+    assert dst.run_latest("other", "o/b", 1) is None                                   # other projects stay out
+    assert dst.run_create("kay", "o/b", 5, "sdlc")[0] > rid                            # sequence moved past the copied ids
+    assert [n["text"] for n in dst.notes("kay", "role", "coach")] == ["answer from the book"]

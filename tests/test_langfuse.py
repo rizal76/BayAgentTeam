@@ -72,3 +72,18 @@ def test_outage_never_fails_a_run_and_missing_keys_are_a_config_error(tmp_path, 
     with t.span("x", run=1):
         pass
     t.flush()  # logs a warning, does not raise
+
+
+def test_a_human_gate_pause_is_not_an_error(tmp_path):
+    from langgraph.errors import GraphInterrupt
+
+    from bayagentteam.adapters.tracing import JsonlTracer
+
+    cfg = _pack(tmp_path)
+    cfg.settings.work_root = str(tmp_path / "work")
+    t = JsonlTracer(cfg)
+    with pytest.raises(GraphInterrupt):
+        with t.span("node:gate", run=1):
+            raise GraphInterrupt()
+    rec = json.loads(t.file.read_text().splitlines()[-1])
+    assert rec["paused"] is True and "error" not in rec

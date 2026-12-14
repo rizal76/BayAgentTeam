@@ -25,5 +25,5 @@ bayagentteam = ["library/roles/*.md", "library/workflows/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["e2e: talks to real GitHub; needs BAT_E2E_BOARD and BAT_E2E_REPO"]
-addopts = "-m 'not e2e'"
+markers = ["e2e: talks to real GitHub; needs BAT_E2E_BOARD and BAT_E2E_REPO", "live: talks to a real Langfuse; needs LANGFUSE_* variables"]
+addopts = "-m 'not e2e and not live'"

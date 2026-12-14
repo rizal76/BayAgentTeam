@@ -85,9 +85,19 @@ Runs, leases, usage, memory notes and the LangGraph checkpoints share one databa
 createdb bayagentteam
 export BAT_DATABASE_URL=postgresql://bat:secret@db.internal:5432/bayagentteam
 bayagentteam doctor && bayagentteam run
+bayagentteam migrate-state          # optional: copy an existing SQLite state (runs, usage, notes); safe to repeat
 ```
 
-Tables are created on first start (advisory-locked, safe if two runners start together). There is no migration tool yet.
+Tables are created on first start (advisory-locked, safe if two runners start together). There is no schema-migration tool yet. `migrate-state` only reads the SQLite file, so it doubles as your rollback copy.
+
+**Don't have Postgres or Langfuse?** [`deploy/compose.yaml`](deploy/compose.yaml) starts both with podman or docker ([ADR 0018](docs/adr/0018-reference-deployment.md)):
+
+```bash
+deploy/gen-env.sh                                   # fresh secrets in ~/.bayagentteam/services/.env (mode 600)
+podman compose -p bayagentteam -f deploy/compose.yaml --env-file ~/.bayagentteam/services/.env up -d
+```
+
+Postgres listens on `127.0.0.1:55433`, Langfuse on `127.0.0.1:3000`; nothing else is published.
 
 ### Tracing: Langfuse or a local file
 
@@ -100,7 +110,7 @@ export LANGFUSE_PUBLIC_KEY=pk-lf-... LANGFUSE_SECRET_KEY=sk-lf-...
 export LANGFUSE_BASE_URL=https://cloud.langfuse.com     # or your self-hosted URL
 ```
 
-One trace per ticket run; each Claude call is a *generation* with model, tokens, cost and error level; graph nodes are spans. Spans go out over OTLP/HTTP ([ADR 0016](docs/adr/0016-langfuse-tracing.md)). The local `traces.jsonl` is always written too, and a Langfuse outage never fails a run. Prompt and response text are not sent.
+One trace per ticket run; each Claude call is a *generation* with model, tokens, cost and error level; graph nodes are spans; a human gate shows as a paused span, not an error. Spans go out over OTLP/HTTP ([ADR 0016](docs/adr/0016-langfuse-tracing.md)); tested against a self-hosted Langfuse 4.97. The local `traces.jsonl` is always written too, and a Langfuse outage never fails a run. Prompt and response text are not sent.
 
 ### Limits and parallelism
 
@@ -204,11 +214,11 @@ Guards sit outside the model. Branch protection is the real wall: protect your b
 
 Built and tested: the engine, SDLC and chat workflows, multi-repo tickets with per-PR decisions, local-branch mode, memory, per-role skills, GitHub adapters, Claude CLI runtime (subscription or gateway), OpenAI-compatible runtime, Postgres and SQLite state, JSONL and Langfuse tracing, `validate` / `doctor` / `once` / `run`.
 
-Honest limits: the Langfuse exporter has only been run against a fake receiver; Bedrock/Vertex passthrough and non-Claude models through a gateway were not run end to end; there is no schema-migration tool; Postgres reconnect retries a statement once. Not built: webhooks, Claude Agent SDK adapter, local embeddings, MCP grants per role, per-repo leases, cross-repo integration checks ([ADR 0013](docs/adr/0013-v0-1-scope-and-known-gaps.md)).
+Honest limits: Langfuse was verified on a self-hosted 4.x server only (not Langfuse Cloud, not the Bearer-auth path); Bedrock/Vertex passthrough and non-Claude models through a gateway were not run end to end; there is no schema-migration tool; Postgres reconnect retries a statement once. Not built: webhooks, Claude Agent SDK adapter, local embeddings, MCP grants per role, per-repo leases, cross-repo integration checks ([ADR 0013](docs/adr/0013-v0-1-scope-and-known-gaps.md)).
 
 **Personal use.** Subscription mode runs under *your own* Claude login on *your own* machine. Anthropic's terms restrict offering claude.ai login in third-party products; check the current terms for your plan before running unattended, or use a gateway / cloud provider.
 
-Design decisions: [`docs/adr/`](docs/adr) (17 ADRs). As-built architecture: [`docs/architecture.md`](docs/architecture.md).
+Design decisions: [`docs/adr/`](docs/adr) (18 ADRs). As-built architecture: [`docs/architecture.md`](docs/architecture.md).
 
 ## Development
 
@@ -217,6 +227,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python -m pytest                                  # SQLite, no network
 BAT_TEST_DATABASE_URL=postgresql://you@localhost/bat_test .venv/bin/python -m pytest   # same suite on Postgres, one schema per test
 BAT_E2E_BOARD=you/board BAT_E2E_REPO=you/sandbox BAT_E2E_REPO_PATH=/clone BAT_E2E_OWNER=you .venv/bin/python -m pytest -m e2e   # real GitHub
+LANGFUSE_BASE_URL=http://127.0.0.1:3000 LANGFUSE_PUBLIC_KEY=pk-lf-... LANGFUSE_SECRET_KEY=sk-lf-... .venv/bin/python -m pytest -m live   # real Langfuse
 ```
 
 CI runs the suite on SQLite and on a Postgres 17 service.

@@ -13,5 +13,7 @@ Status: Accepted · Date: 2026-12-14 · Supersedes [0011](0011-tracing.md)
 The batch `/api/public/ingestion` endpoint is deprecated in favour of OTLP; the v3+ SDK is OpenTelemetry based. Writing the small OTLP JSON payload by hand avoids pulling the OpenTelemetry stack in as a dependency. Cost: we own the payload shape.
 
 ## Consequences
-- **Not tested against a live Langfuse** (no Docker in the author's environment): the payload is checked against a fake receiver in `tests/test_langfuse.py`. Auth is Basic `public:secret` unless `LANGFUSE_PROJECT_ID` is set, then Bearer as Langfuse v4 documents. Try it with `bayagentteam doctor` and one ticket before relying on it.
+- **Verified against a real server**: self-hosted Langfuse 4.97.0 from `deploy/compose.yaml` on podman. Basic `public:secret` auth is accepted (200). A real kay ticket (plan, implement, review on Claude) produced 13 observations in one trace: node spans, and three generations with real input/output tokens and cost. `pytest -m live` repeats this (`tests/live`). The Bearer + `LANGFUSE_PROJECT_ID` path follows the v4 docs but was not exercised.
+- Langfuse v4 runs in `events_only` mode: the legacy `/api/public/traces` and `/observations` endpoints answer 404. Read data back with `/api/public/v2/observations?traceId=...`.
+- A human gate pauses the graph with LangGraph's `GraphInterrupt`. The tracer marks that span `paused`, not `ERROR` (this showed up as a false error in the first real run).
 - Prompt/response text is not sent (only metadata, tokens and cost), to keep ticket content out of the trace.
