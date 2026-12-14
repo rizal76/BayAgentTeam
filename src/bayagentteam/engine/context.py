@@ -90,15 +90,34 @@ class Context:
         return res
 
 
-def build_context(cfg: ProjectConfig, ports: Ports | None = None, store: Store | None = None, runtime: str | None = None) -> Context:
-    from langgraph.checkpoint.sqlite import SqliteSaver
+def open_store(cfg: ProjectConfig) -> Store:
+    return Store(os.environ.get("BAT_DATABASE_URL") or cfg.settings.database_url or cfg.settings.db_path)
+
+
+def make_checkpointer(store: Store):
+    """LangGraph checkpoints live in the same database as the run table."""
+    if store.kind == "postgres":
+        import psycopg
+        from langgraph.checkpoint.postgres import PostgresSaver
+        from psycopg.rows import dict_row
+
+        saver = PostgresSaver(psycopg.connect(store.target, autocommit=True, row_factory=dict_row))
+        with store.advisory():
+            saver.setup()
+        return saver
     import sqlite3
 
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    saver = SqliteSaver(sqlite3.connect(store.target, check_same_thread=False))
+    saver.setup()
+    return saver
+
+
+def build_context(cfg: ProjectConfig, ports: Ports | None = None, store: Store | None = None, runtime: str | None = None) -> Context:
     from ..plugins import build_ports
 
-    store = store or Store(cfg.settings.db_path)
-    conn = sqlite3.connect(store.path, check_same_thread=False)
-    saver = SqliteSaver(conn)
-    saver.setup()
+    store = store or open_store(cfg)
     return Context(project=cfg, ports=ports or build_ports(cfg, runtime), store=store,
-                   memory=MemoryService(store, cfg.name, cfg.root), knowledge=KnowledgeService(cfg), checkpointer=saver)
+                   memory=MemoryService(store, cfg.name, cfg.root), knowledge=KnowledgeService(cfg),
+                   checkpointer=make_checkpointer(store))

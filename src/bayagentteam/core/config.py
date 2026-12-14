@@ -41,8 +41,6 @@ class Adapters(BaseModel):
     code_host: str = "github"
     workspace: str = "git-worktree"
     runtime: str = "claude_cli"
-    memory_store: str = "sqlite"
-    checkpointer: str = "sqlite"
     notifier: str = "ticket-comment"
     tracer: str = "jsonl"
 
@@ -50,7 +48,8 @@ class Adapters(BaseModel):
 class Settings(BaseModel):
     poll_seconds: int = 45
     work_root: str = "~/agent-work"
-    db_path: str = "~/.bayagentteam/state.db"
+    db_path: str = "~/.bayagentteam/state.db"  # SQLite file, used when no database_url
+    database_url: str | None = None  # postgres://user:pass@host/db; BAT_DATABASE_URL overrides it
     default_model: str = "sonnet"
     agent_name: str = "BayAgentTeam"
     agent_email: str = "bayagentteam-bot@users.noreply.github.com"

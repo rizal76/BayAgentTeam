@@ -20,8 +20,6 @@ def _builtin_adapters() -> dict[str, dict[str, object]]:
         "runtime": {"claude_cli": ClaudeCli, "dry-run": DryRunRuntime},
         "notifier": {"ticket-comment": TicketCommentNotifier},
         "tracer": {"jsonl": JsonlTracer, "none": NullTracer},
-        "memory_store": {"sqlite": object},  # the engine owns the SQLite store; the name is validated here
-        "checkpointer": {"sqlite": object},
     }
 
 

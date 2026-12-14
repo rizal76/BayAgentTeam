@@ -1,4 +1,4 @@
-"""SQLite state: runs, leases, usage log, memory notes. One file per machine (ADR 0003)."""
+"""State: runs, leases, usage log, memory notes. Postgres (shared, multi-machine) or SQLite (one file, dev). ADR 0015."""
 from __future__ import annotations
 
 import os
@@ -9,18 +9,19 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+# {pk} differs per backend; everything else is shared SQL
 SCHEMA = """
 create table if not exists runs (
-  id integer primary key autoincrement, project text not null, board text not null,
-  issue_number integer not null, workflow text not null, thread_id text not null unique,
+  id {pk}, project text not null, board text not null,
+  issue_number bigint not null, workflow text not null, thread_id text not null unique,
   status text not null, wait_until text, started_at text not null, finished_at text,
-  usage_estimate real not null default 0);
+  usage_estimate double precision not null default 0);
 create index if not exists runs_ticket on runs (project, board, issue_number, id desc);
 create table if not exists leases (
-  lease_key text primary key, ticket_key text not null, holder text not null, expires_at real not null);
+  lease_key text primary key, ticket_key text not null, holder text not null, expires_at double precision not null);
 create table if not exists usage_log (
-  id integer primary key autoincrement, run_id integer not null, node text not null, role text,
-  model text, turns integer, estimate real, at text not null);
+  id {pk}, run_id bigint not null, node text not null, role text,
+  model text, turns integer, estimate double precision, at text not null);
 create table if not exists notes (
   id text primary key, project text not null, scope text not null, role text, text text not null,
   source text not null default '', created_at text not null);
@@ -31,30 +32,80 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-class Store:
-    def __init__(self, path: str):
-        path = os.path.expanduser(path)
-        if path != ":memory:":
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-        self.path = path
-        self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)  # autocommit
-        self.db.row_factory = sqlite3.Row
-        self.lock = threading.RLock()
-        self.db.executescript(SCHEMA)
-        self.holder = f"{os.getpid()}-{uuid.uuid4().hex[:6]}"
+def is_postgres(target: str) -> bool:
+    return target.startswith(("postgres://", "postgresql://"))
 
-    def q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
+
+class Store:
+    """`target` is a postgres:// URL or a SQLite file path (or ":memory:")."""
+
+    def __init__(self, target: str):
+        self.target = target if is_postgres(target) else os.path.expanduser(target)
+        self.kind = "postgres" if is_postgres(target) else "sqlite"
+        self.lock = threading.RLock()
+        self.holder = f"{os.getpid()}-{uuid.uuid4().hex[:6]}"
+        if self.kind == "sqlite":
+            if self.target != ":memory:":
+                os.makedirs(os.path.dirname(self.target), exist_ok=True)
+            self.now_s = "(julianday('now') - 2440587.5) * 86400.0"
+            self.db = self._connect()
+            self.db.executescript(SCHEMA.format(pk="integer primary key autoincrement"))
+        else:
+            self.now_s = "extract(epoch from clock_timestamp())"  # one clock for every machine sharing the DB
+            self.db = self._connect()
+            with self.advisory():  # two processes starting together must not race on create table
+                self.db.execute(SCHEMA.format(pk="bigserial primary key"))
+
+    def _connect(self):
+        if self.kind == "sqlite":
+            db = sqlite3.connect(self.target, check_same_thread=False, isolation_level=None)  # autocommit
+            db.row_factory = sqlite3.Row
+            return db
+        import psycopg
+        from psycopg.rows import dict_row
+
+        return psycopg.connect(self.target, autocommit=True, row_factory=dict_row)
+
+    @contextmanager
+    def advisory(self, key: int = 727274):
+        """Cross-process lock for one-time setup (Postgres only; SQLite serialises writes itself)."""
+        if self.kind == "sqlite":
+            yield
+            return
+        self.q("select pg_advisory_lock(%s)" % key)
+        try:
+            yield
+        finally:
+            self.q("select pg_advisory_unlock(%s)" % key)
+
+    def _connection_lost(self, e: Exception) -> bool:
+        if self.kind != "postgres":
+            return False
+        import psycopg
+
+        return isinstance(e, (psycopg.OperationalError, psycopg.InterfaceError))
+
+    def q(self, sql: str, args: tuple = ()) -> list:
+        """Run one statement; SQL is written with ? placeholders for both backends."""
+        if self.kind == "postgres":
+            sql = sql.replace("?", "%s")
         with self.lock:
-            return self.db.execute(sql, args).fetchall()
+            for attempt in (0, 1):
+                try:
+                    cur = self.db.execute(sql, args)
+                    return cur.fetchall() if cur.description else []
+                except Exception as e:
+                    if attempt == 0 and self._connection_lost(e):
+                        self.db = self._connect()  # dropped connection: reconnect once
+                        continue
+                    raise
 
     # ---- runs -------------------------------------------------------------
     def run_create(self, project: str, board: str, number: int, workflow: str) -> tuple[int, str]:
         thread = f"{project}:{board}#{number}@{int(time.time() * 1000)}"
-        with self.lock:
-            cur = self.db.execute(
-                "insert into runs (project, board, issue_number, workflow, thread_id, status, started_at) values (?,?,?,?,?,?,?)",
-                (project, board, number, workflow, thread, "running", now_iso()))
-        return cur.lastrowid, thread
+        rows = self.q("insert into runs (project, board, issue_number, workflow, thread_id, status, started_at) "
+                      "values (?,?,?,?,?,?,?) returning id", (project, board, number, workflow, thread, "running", now_iso()))
+        return rows[0]["id"], thread
 
     def run_latest(self, project: str, board: str, number: int):
         r = self.q("select * from runs where project=? and board=? and issue_number=? order by id desc limit 1",
@@ -87,15 +138,13 @@ class Store:
 
     # ---- leases -----------------------------------------------------------
     def lease_acquire(self, lease_key: str, ticket_key: str, ttl: int = 300) -> bool:
-        exp = time.time() + ttl
         with self.lock:
-            self.db.execute(
-                "insert into leases (lease_key, ticket_key, holder, expires_at) values (?,?,?,?) "
-                "on conflict (lease_key) do update set holder=excluded.holder, ticket_key=excluded.ticket_key, "
-                "expires_at=excluded.expires_at where leases.expires_at < ? or leases.holder = ?",
-                (lease_key, ticket_key, self.holder, exp, time.time(), self.holder))
-            r = self.db.execute("select holder from leases where lease_key=?", (lease_key,)).fetchone()
-        return bool(r and r["holder"] == self.holder)
+            self.q(f"insert into leases (lease_key, ticket_key, holder, expires_at) values (?,?,?,{self.now_s} + ?) "
+                   f"on conflict (lease_key) do update set holder=excluded.holder, ticket_key=excluded.ticket_key, "
+                   f"expires_at=excluded.expires_at where leases.expires_at < {self.now_s} or leases.holder = ?",
+                   (lease_key, ticket_key, self.holder, ttl, self.holder))
+            r = self.q("select holder from leases where lease_key=?", (lease_key,))
+        return bool(r and r[0]["holder"] == self.holder)
 
     def lease_release(self, lease_key: str):
         self.q("delete from leases where lease_key=? and holder=?", (lease_key, self.holder))
@@ -129,8 +178,7 @@ class Store:
         return id
 
     def note_delete(self, project: str, id: str) -> bool:
-        with self.lock:
-            return self.db.execute("delete from notes where id=? and (project=? or scope='owner')", (id, project)).rowcount > 0
+        return bool(self.q("delete from notes where id=? and (project=? or scope='owner') returning id", (id, project)))
 
     def notes(self, project: str, scope: str, role: str | None = None):
         if scope == "owner":

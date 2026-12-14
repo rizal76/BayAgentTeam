@@ -1,3 +1,4 @@
+import os
 import subprocess
 from pathlib import Path
 
@@ -49,7 +50,7 @@ class World:
         self.tasks, self.code, self.runtime = FakeTasks("demo"), FakeCode(), FakeRuntime()
         self.ports = Ports(task=self.tasks, code=self.code, workspace=GitWorkspace(self.cfg), runtime=self.runtime,
                            notifier=FakeNotifier(), tracer=NullTracer())
-        self.ctx = build_context(self.cfg, ports=self.ports, store=Store(self.cfg.settings.db_path))
+        self.ctx = build_context(self.cfg, ports=self.ports, store=Store(fresh_db_target(self.cfg.settings.db_path)))
         self.clone = clone
 
     def once(self):
@@ -60,3 +61,18 @@ class World:
 @pytest.fixture
 def world(tmp_path):
     return World(tmp_path)
+
+
+def fresh_db_target(sqlite_path: str) -> str:
+    """SQLite by default. With BAT_TEST_DATABASE_URL set, a fresh Postgres schema per test (same suite, other backend)."""
+    url = os.environ.get("BAT_TEST_DATABASE_URL")
+    if not url:
+        return sqlite_path
+    import uuid
+
+    import psycopg
+
+    schema = "t_" + uuid.uuid4().hex[:12]
+    with psycopg.connect(url, autocommit=True) as c:
+        c.execute(f"create schema {schema}")
+    return f"{url}{'&' if '?' in url else '?'}options=-csearch_path%3D{schema}"
