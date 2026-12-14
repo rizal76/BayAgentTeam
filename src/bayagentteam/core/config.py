@@ -32,7 +32,7 @@ class Owner(BaseModel):
 
 
 class Auth(BaseModel):
-    mode: str = "subscription"  # subscription | api_key (keeps ANTHROPIC_API_KEY for the CLI: metered, or a gateway key)
+    mode: str = "subscription"  # subscription only; other endpoints go through runtime.env / runtimes (ADR 0017)
     oauth_token_env: str | None = None
 
 

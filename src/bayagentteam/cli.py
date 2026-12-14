@@ -63,8 +63,7 @@ def cmd_doctor(args) -> int:
 
     for tool in ("git", "gh", "claude"):
         line(bool(shutil.which(tool)), f"{tool} on PATH")
-    line(not os.environ.get("ANTHROPIC_API_KEY") or any(c.auth.mode == "api_key" for c in _packs(args)),
-         "ANTHROPIC_API_KEY is unset (subscription mode), or a pack sets auth.mode: api_key")
+    line(not os.environ.get("ANTHROPIC_API_KEY"), "ANTHROPIC_API_KEY is unset (subscription mode)")
     gh = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
     line(gh.returncode == 0, "gh is logged in")
     for cfg in _packs(args):

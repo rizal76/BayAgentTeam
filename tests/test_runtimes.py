@@ -107,15 +107,16 @@ def test_validate_rejects_workers_and_claude_aliases_on_openai_compat(tmp_path):
     assert any("role z" in e and "unknown runtime" in e for e in errs)
 
 
-def test_claude_cli_gateway_env_and_api_key_mode(world, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-gw")
+def test_gateway_env_is_passed_and_never_shares_the_subscription_login(world, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-key")
     monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
-    base = ClaudeCli(world.cfg)
-    assert "ANTHROPIC_API_KEY" not in base._env()                                 # subscription mode stays the default
-    world.cfg.runtime.env = {"ANTHROPIC_BASE_URL": "http://gw:4000"}
-    world.cfg.auth.mode = "api_key"
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    plain = ClaudeCli(world.cfg)._env()
+    assert "ANTHROPIC_API_KEY" not in plain and "CLAUDE_CONFIG_DIR" not in plain       # subscription mode stays the default
+    world.cfg.runtime.env = {"ANTHROPIC_BASE_URL": "http://gw:4000", "ANTHROPIC_AUTH_TOKEN": "gw-token"}
     env = ClaudeCli(world.cfg)._env()
-    assert env["ANTHROPIC_API_KEY"] == "sk-gw" and env["ANTHROPIC_BASE_URL"] == "http://gw:4000"
+    assert env["ANTHROPIC_BASE_URL"] == "http://gw:4000" and env["ANTHROPIC_AUTH_TOKEN"] == "gw-token"
+    assert "claude-config-gateway" in env["CLAUDE_CONFIG_DIR"]                         # the CLI prefers a stored login over a token
     spec = RuntimeSpec(type="claude_cli", env={"CLAUDE_CODE_USE_BEDROCK": "1"})
-    assert ClaudeCli(world.cfg, spec=spec)._env()["CLAUDE_CODE_USE_BEDROCK"] == "1"
-    assert "ANTHROPIC_BASE_URL" not in ClaudeCli(world.cfg, spec=spec)._env()
+    named = ClaudeCli(world.cfg, spec=spec)._env()
+    assert named["CLAUDE_CODE_USE_BEDROCK"] == "1" and "ANTHROPIC_BASE_URL" not in named
