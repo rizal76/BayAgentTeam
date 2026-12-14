@@ -1,6 +1,6 @@
 # ADR 0003: SQLite for runs, leases, memory and graph checkpoints in v0.1
 
-Status: Accepted · Date: 2026-12-14
+Status: **Superseded by [ADR 0015](0015-postgres-state.md)** (Postgres is the production store; SQLite stays for development) · Date: 2026-12-14
 
 ## Context
 The plan chose Postgres. Version one is one owner on one machine; Docker is not assumed; the LangGraph SQLite saver is a first-party package.

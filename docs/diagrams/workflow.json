@@ -1,0 +1,190 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "One ticket, start to finish",
+    "output": "workflow.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "lanes": [
+    {
+      "id": "owner",
+      "label": "You (GitHub)"
+    },
+    {
+      "id": "agents",
+      "label": "Agents (roles)"
+    },
+    {
+      "id": "runner",
+      "label": "Runner"
+    },
+    {
+      "id": "result",
+      "label": "Result"
+    }
+  ],
+  "mainPath": [
+    "ticket",
+    "plan",
+    "plan_gate",
+    "implement",
+    "verify",
+    "review",
+    "open_prs",
+    "gate"
+  ],
+  "nodes": [
+    {
+      "id": "ticket",
+      "lane": "owner",
+      "col": 0,
+      "type": "external",
+      "label": "Ticket",
+      "sublabel": "label agent:ready"
+    },
+    {
+      "id": "plan",
+      "lane": "agents",
+      "col": 1,
+      "type": "backend",
+      "label": "Plan",
+      "sublabel": "tech_lead, per repo"
+    },
+    {
+      "id": "plan_gate",
+      "lane": "owner",
+      "col": 1,
+      "type": "security",
+      "label": "Plan gate",
+      "sublabel": "risky tickets only"
+    },
+    {
+      "id": "implement",
+      "lane": "agents",
+      "col": 2,
+      "type": "backend",
+      "label": "Implement",
+      "sublabel": "worker in a worktree"
+    },
+    {
+      "id": "verify",
+      "lane": "runner",
+      "col": 3,
+      "type": "messagebus",
+      "label": "Test and commit",
+      "sublabel": "repo test_cmd"
+    },
+    {
+      "id": "review",
+      "lane": "agents",
+      "col": 4,
+      "type": "backend",
+      "label": "Review",
+      "sublabel": "reads the diff"
+    },
+    {
+      "id": "open_prs",
+      "lane": "runner",
+      "col": 4,
+      "type": "cloud",
+      "label": "Open PRs",
+      "sublabel": "runner pushes"
+    },
+    {
+      "id": "gate",
+      "lane": "owner",
+      "col": 5,
+      "type": "security",
+      "label": "Owner gate",
+      "sublabel": "approve, changes, reject"
+    },
+    {
+      "id": "blocked",
+      "lane": "result",
+      "col": 3,
+      "type": "security",
+      "label": "Blocked",
+      "sublabel": "error posted on the ticket"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "ticket",
+      "to": "plan",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e2",
+      "from": "plan",
+      "to": "plan_gate"
+    },
+    {
+      "id": "e3",
+      "from": "plan_gate",
+      "to": "implement",
+      "label": "/approve",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e4",
+      "from": "implement",
+      "to": "verify"
+    },
+    {
+      "id": "e5",
+      "from": "verify",
+      "to": "review",
+      "label": "pass",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e6",
+      "from": "verify",
+      "to": "blocked",
+      "label": "attempts used up",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e7",
+      "from": "review",
+      "to": "open_prs"
+    },
+    {
+      "id": "e8",
+      "from": "open_prs",
+      "to": "gate"
+    },
+    {
+      "id": "e10",
+      "from": "verify",
+      "to": "implement",
+      "label": "retry",
+      "variant": "dashed",
+      "role": "return"
+    },
+    {
+      "id": "e11",
+      "from": "gate",
+      "to": "implement",
+      "label": "/changes",
+      "variant": "dashed",
+      "role": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Two human gates",
+      "items": [
+        "After the plan, only when the ticket is risky",
+        "After the PRs: /approve (you merge), /changes <text> (rework) or /reject"
+      ]
+    }
+  ]
+}

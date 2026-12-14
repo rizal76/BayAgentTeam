@@ -1,7 +1,7 @@
 # Architecture (as built, v0.1)
 
 ```
-project pack (data)  ──►  core (engine, nodes, roles, memory)  ──►  ports  ──►  adapters  ──►  GitHub · Claude CLI · git · SQLite
+project pack (data)  ──►  core (engine, nodes, roles, memory)  ──►  ports  ──►  adapters  ──►  GitHub · Claude CLI / other models · git · Postgres · Langfuse
 ```
 
 | Module | Responsibility |
@@ -9,10 +9,10 @@ project pack (data)  ──►  core (engine, nodes, roles, memory)  ──►  
 | `core/` | models, ports (Protocols), pack config (pydantic), role loader with layers and `extends`, prompt assembly |
 | `engine/compiler.py` | workflow YAML → LangGraph `StateGraph`; conditional edges from each node's `outcome()` |
 | `engine/runner.py` | one pass: resume decided tickets, resume rate-limited ones, start at most one ready ticket per project. Leases make a pass safe to repeat |
-| `engine/store.py` | SQLite: `runs`, `leases`, `usage_log`, `notes`. LangGraph's SQLite saver holds graph state in the same file |
+| `engine/store.py` | Postgres or SQLite: `runs`, `leases`, `usage_log`, `notes`. The matching LangGraph saver holds graph state in the same database (0015) |
 | `engine/decisions.py` | settle owner decisions into one resume value |
 | `nodes/builtin.py` | plan, pick_step, implement, verify, commit_step, review, open_prs, owner_gate, finish, rejected, block, chat_reply, write_doc |
-| `adapters/` | `github` (issues + `gh` PRs), `git_workspace` (worktrees), `claude_cli`, `dryrun`, `tracing` |
+| `adapters/` | `github` (issues + `gh` PRs), `git_workspace` (worktrees), `claude_cli`, `openai_compat`, `dryrun`, `tracing` (JSONL), `langfuse` (OTLP) |
 | `memory/`, `knowledge/` | scoped notes + curator; markdown and HTTP RAG sources |
 | `validate.py` | graph reachability, outcome coverage, roles, adapters, repos, gate-before-merge rule, secrets |
 
@@ -27,4 +27,6 @@ project pack (data)  ──►  core (engine, nodes, roles, memory)  ──►  
 
 ## Differences from the original HLD/LLD
 
-Each is an ADR: SQLite instead of Postgres (0003), Claude CLI instead of the Agent SDK (0002), JSONL tracer instead of Langfuse (0011), synchronous runtime (0010), no embeddings (0007), memory in plain SQLite instead of LangGraph Store (0007), `fingerprint()` instead of `untouched()` on the workspace port (0004), local-branch mode (0009).
+Each is an ADR: Claude CLI instead of the Agent SDK (0002), synchronous runtime (0010), no embeddings (0007), memory in plain SQLite instead of LangGraph Store (0007), `fingerprint()` instead of `untouched()` on the workspace port (0004), local-branch mode (0009).
+
+Further: v0.2 changes are ADRs 0014 (skills), 0015 (Postgres), 0016 (Langfuse), 0017 (other models). Diagram sources are in `docs/diagrams/` (Archify JSON; see the README).

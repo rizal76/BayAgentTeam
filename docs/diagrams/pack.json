@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "diagram_type": "tree",
+  "meta": { "title": "A pack is a folder", "subtitle": "Everything that makes a team is data you own; the engine knows nothing about your product.",
+            "output": "pack.html", "quality_profile": "showcase" },
+  "nodes": [
+    { "id": "pack", "label": "my-team/", "sublabel": "one pack per project" },
+    { "id": "project", "label": "project.yaml", "parent": "pack", "sublabel": "repos, board, owner, limits, runtimes" },
+    { "id": "roles", "label": "roles/", "parent": "pack", "sublabel": "one markdown file per agent" },
+    { "id": "workflows", "label": "workflows/", "parent": "pack", "sublabel": "stages and gates as YAML" },
+    { "id": "skills", "label": "skills/", "parent": "pack", "sublabel": "loaded only by the roles that list them" },
+    { "id": "memory", "label": "memory-seed/ and conventions/", "parent": "pack", "sublabel": "notes and rules the agents read" },
+    { "id": "role_fm", "label": "front matter", "parent": "roles", "sublabel": "kind, model, runtime, tools, skills" },
+    { "id": "role_body", "label": "prompt body", "parent": "roles", "sublabel": "who the agent is" }
+  ]
+}

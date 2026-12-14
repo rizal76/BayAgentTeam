@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "layout": { "mode": "auto" },
+  "meta": {
+    "title": "BayAgentTeam architecture",
+    "output": "architecture.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": { "label": "People and model endpoints" },
+        "cloud": { "label": "GitHub and observability" },
+        "backend": { "label": "BayAgentTeam core" },
+        "frontend": { "label": "Pack (your data)" },
+        "database": { "label": "State" }
+      }
+    }
+  },
+  "components": [
+    { "id": "owner", "type": "external", "label": "Owner", "sublabel": "files tickets, decides" },
+    { "id": "github", "type": "cloud", "label": "GitHub", "sublabel": "Issues board and PRs" },
+    { "id": "runner", "type": "backend", "label": "Runner", "sublabel": "poll, lease, resume" },
+    { "id": "engine", "type": "backend", "label": "Workflow engine", "sublabel": "LangGraph, human gate" },
+    { "id": "pack", "type": "frontend", "label": "Pack", "sublabel": "project, roles, skills, workflows" },
+    { "id": "work", "type": "backend", "label": "Git worktrees", "sublabel": "one per ticket and repo" },
+    { "id": "claude", "type": "external", "label": "Claude Code CLI", "sublabel": "or a gateway to any model" },
+    { "id": "openai", "type": "external", "label": "OpenAI-compatible", "sublabel": "chat roles only" },
+    { "id": "pg", "type": "database", "label": "Postgres", "sublabel": "runs, leases, notes, checkpoints" },
+    { "id": "lf", "type": "cloud", "label": "Langfuse", "sublabel": "traces over OTLP" }
+  ],
+  "connections": [
+    { "id": "file", "from": "owner", "to": "github", "label": "ticket, /approve", "variant": "emphasis" },
+    { "id": "poll", "from": "github", "to": "runner", "label": "agent:ready", "variant": "emphasis" },
+    { "id": "run", "from": "runner", "to": "engine", "label": "run ticket" },
+    { "id": "defines", "from": "pack", "to": "engine", "label": "defines", "variant": "dashed" },
+    { "id": "state", "from": "engine", "to": "pg", "label": "state" },
+    { "id": "trace", "from": "engine", "to": "lf", "label": "spans", "variant": "dashed" },
+    { "id": "model", "from": "engine", "to": "claude", "label": "plan, build, review" },
+    { "id": "chat", "from": "engine", "to": "openai", "label": "chat roles", "variant": "dashed" },
+    { "id": "tree", "from": "claude", "to": "work", "label": "edits files" },
+    { "id": "push", "from": "work", "to": "github", "label": "runner pushes, opens PR", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Runner owns side effects", "items": ["Workers edit files only; the runner pushes branches and opens PRs", "Nothing merges without the owner's /approve"] },
+    { "dot": "emerald", "title": "Everything is data", "items": ["Roles, skills and workflows live in the pack", "A role can pick its own runtime and model"] }
+  ]
+}
