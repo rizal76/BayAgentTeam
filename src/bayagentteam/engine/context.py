@@ -80,9 +80,9 @@ class Context:
             role=role.name, prompt=prompt, system=self.system_for(role, query or prompt), cwd=cwd or self.scratch(),
             add_dirs=[*(add_dirs or []), *(str(d) for _, _, d in load_skills(self.project, role))], tools=role.tools if worker else [], deny=role.deny if worker else [], schema=schema,
             model=role.model, max_turns=role.max_turns, meta=meta or {})
-        with self.runtime_slot(), self.ports.tracer.span(node, role=role.name, project=self.project.name, run=self.current_run) as sp:
-            res = self.ports.runtime.run(req)
-            sp.update(ok=res.ok, turns=res.turns, cost=res.cost_estimate, error=res.error)
+        with self.runtime_slot(), self.ports.tracer.span(node, role=role.name, model=role.model, project=self.project.name, run=self.current_run) as sp:
+            res = self.ports.runtime_for(role.runtime).run(req)
+            sp.update(ok=res.ok, turns=res.turns, cost=res.cost_estimate, usage=res.usage, error=res.error)
         if self.current_run:
             self.store.usage_add(self.current_run, node, role.name, role.model, res.turns, res.cost_estimate or 0.0)
         if res.error in BLOCKING:

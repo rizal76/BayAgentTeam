@@ -51,6 +51,7 @@ class Role(BaseModel):
     layer: str = "builtin"  # pack, library or builtin
     repo_kinds: list[str] = []
     model: str = "sonnet"
+    runtime: str | None = None  # a key of project `runtimes:`; None = the default runtime
     max_turns: int = 20
     tools: list[str] = []
     deny: list[str] = []

@@ -63,7 +63,8 @@ def cmd_doctor(args) -> int:
 
     for tool in ("git", "gh", "claude"):
         line(bool(shutil.which(tool)), f"{tool} on PATH")
-    line(not os.environ.get("ANTHROPIC_API_KEY"), "ANTHROPIC_API_KEY is unset (subscription mode)")
+    line(not os.environ.get("ANTHROPIC_API_KEY") or any(c.auth.mode == "api_key" for c in _packs(args)),
+         "ANTHROPIC_API_KEY is unset (subscription mode), or a pack sets auth.mode: api_key")
     gh = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
     line(gh.returncode == 0, "gh is logged in")
     for cfg in _packs(args):
@@ -71,7 +72,10 @@ def cmd_doctor(args) -> int:
         line(not errs, f"pack {cfg.name} validates" + (f" ({len(errs)} errors, run `validate`)" if errs else ""))
         ctx = build_context(cfg, runtime="dry-run" if args.dry_run else None)
         st = ctx.ports.runtime.check()
-        line(st.ok, f"{cfg.name}: Claude runtime credential={st.credential} {st.detail}")
+        line(st.ok, f"{cfg.name}: default runtime credential={st.credential} {st.detail}")
+        for rname, rt in ctx.ports.runtimes.items():
+            st = rt.check()
+            line(st.ok, f"{cfg.name}: runtime {rname} credential={st.credential} {st.detail}")
     return 0 if ok else 1
 
 

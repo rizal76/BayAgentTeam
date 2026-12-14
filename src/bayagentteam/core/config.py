@@ -32,7 +32,7 @@ class Owner(BaseModel):
 
 
 class Auth(BaseModel):
-    mode: str = "subscription"  # subscription | api_key (api_key is not implemented yet)
+    mode: str = "subscription"  # subscription | api_key (keeps ANTHROPIC_API_KEY for the CLI: metered, or a gateway key)
     oauth_token_env: str | None = None
 
 
@@ -58,6 +58,16 @@ class Settings(BaseModel):
 class RuntimeCfg(BaseModel):
     max_parallel: int = 1
     rate_limit_wait_minutes: int = 30
+    env: dict[str, str] = {}  # extra environment for the Claude Code CLI, e.g. ANTHROPIC_BASE_URL to reach a gateway
+
+
+class RuntimeSpec(BaseModel):
+    """A named runtime a role can pick with `runtime: <name>`."""
+    type: str = "openai_compat"  # openai_compat | claude_cli
+    base_url: str | None = None  # openai_compat
+    api_key_env: str | None = None  # name of the env var that holds the key
+    timeout_s: int = 600
+    env: dict[str, str] = {}  # claude_cli
 
 
 class Limits(BaseModel):
@@ -100,6 +110,7 @@ class ProjectConfig(BaseModel):
     adapters: Adapters = Adapters()
     settings: Settings = Settings()
     runtime: RuntimeCfg = RuntimeCfg()
+    runtimes: dict[str, RuntimeSpec] = {}
     limits: Limits = Limits()
     board: Board = Board()
     github_token_env: str | None = None

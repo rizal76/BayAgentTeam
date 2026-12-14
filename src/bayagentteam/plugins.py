@@ -11,15 +11,17 @@ def _builtin_adapters() -> dict[str, dict[str, object]]:
     from .adapters.dryrun import DryRunRuntime
     from .adapters.git_workspace import GitWorkspace
     from .adapters.github import GithubCode, GithubTasks, TicketCommentNotifier
+    from .adapters.langfuse import LangfuseTracer
+    from .adapters.openai_compat import OpenAICompat
     from .adapters.tracing import JsonlTracer, NullTracer
 
     return {
         "task_backend": {"github": GithubTasks},
         "code_host": {"github": GithubCode},
         "workspace": {"git-worktree": GitWorkspace},
-        "runtime": {"claude_cli": ClaudeCli, "dry-run": DryRunRuntime},
+        "runtime": {"claude_cli": ClaudeCli, "openai_compat": OpenAICompat, "dry-run": DryRunRuntime},
         "notifier": {"ticket-comment": TicketCommentNotifier},
-        "tracer": {"jsonl": JsonlTracer, "none": NullTracer},
+        "tracer": {"jsonl": JsonlTracer, "langfuse": LangfuseTracer, "none": NullTracer},
     }
 
 
@@ -43,4 +45,5 @@ def build_ports(cfg: ProjectConfig, runtime_override: str | None = None):
     return Ports(
         task=task, code=reg["code_host"][a.code_host](cfg), workspace=reg["workspace"][a.workspace](cfg),
         runtime=reg["runtime"][runtime_override or a.runtime](cfg),
-        notifier=reg["notifier"][a.notifier](cfg, task), tracer=reg["tracer"][a.tracer](cfg))
+        notifier=reg["notifier"][a.notifier](cfg, task), tracer=reg["tracer"][a.tracer](cfg),
+        runtimes={} if runtime_override else {n: reg["runtime"][s.type](cfg, spec=s) for n, s in cfg.runtimes.items()})

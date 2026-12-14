@@ -22,11 +22,13 @@ _EXPIRED = re.compile(r"expired|revoked", re.I)
 
 
 class ClaudeCli:
-    def __init__(self, cfg: ProjectConfig, binary: str = "claude"):
+    def __init__(self, cfg: ProjectConfig, binary: str = "claude", spec=None):
         self.cfg, self.bin = cfg, binary
+        self.extra_env = dict(spec.env if spec else cfg.runtime.env)  # e.g. ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_BEDROCK
 
     def _env(self) -> dict[str, str]:
-        env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}  # API key would bypass the subscription
+        keep_key = self.cfg.auth.mode == "api_key"  # otherwise an API key would bypass the subscription
+        env = {k: v for k, v in os.environ.items() if keep_key or k != "ANTHROPIC_API_KEY"} | self.extra_env
         tok = self.cfg.auth.oauth_token_env
         if tok and os.environ.get(tok):
             env["CLAUDE_CODE_OAUTH_TOKEN"] = os.environ[tok]
@@ -79,11 +81,14 @@ class ClaudeCli:
         return out
 
     def check(self) -> AuthStatus:
-        if os.environ.get("ANTHROPIC_API_KEY"):
-            return AuthStatus(ok=False, credential="api_key", detail="ANTHROPIC_API_KEY is set; unset it to stay on the subscription")
+        if os.environ.get("ANTHROPIC_API_KEY") and self.cfg.auth.mode != "api_key":
+            return AuthStatus(ok=False, credential="api_key", detail="ANTHROPIC_API_KEY is set; unset it to stay on the subscription, or set auth.mode: api_key")
         tok = self.cfg.auth.oauth_token_env
-        cred = "oauth_token" if tok and os.environ.get(tok) else "subscription"
-        r = subprocess.run([self.bin, "auth", "status", "--text"], capture_output=True, text=True, env=self._env(), timeout=60)
+        cred = "api_key" if self.cfg.auth.mode == "api_key" else "oauth_token" if tok and os.environ.get(tok) else "subscription"
+        if cred == "api_key":  # no login to check: the key (or a gateway) is the credential, the probe call below tests it
+            r = subprocess.CompletedProcess([], 0, "api_key mode", "")
+        else:
+            r = subprocess.run([self.bin, "auth", "status", "--text"], capture_output=True, text=True, env=self._env(), timeout=60)
         detail = (r.stdout + r.stderr).strip().splitlines()[:1]  # first line only: later lines hold the account email
         if r.returncode and cred == "subscription":
             return AuthStatus(ok=False, credential="none", detail="not logged in: run `claude auth login`. " + " ".join(detail))

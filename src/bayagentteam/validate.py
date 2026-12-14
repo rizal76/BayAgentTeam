@@ -36,6 +36,13 @@ def validate(cfg: ProjectConfig) -> tuple[list[str], list[str]]:
         warns.append(f"{cfg.github_token_env} is not set: falling back to the `gh auth login` credential")
     if not cfg.workflows or cfg.workflows[-1].when is not None:
         errs.append("workflows: the last entry must be a default with no `when`")
+    if cfg.adapters.tracer == "langfuse":
+        errs += [f"tracer langfuse: {k} is not set" for k in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY") if not __import__("os").environ.get(k)]
+    for n, rs in cfg.runtimes.items():
+        if rs.type == "openai_compat" and not rs.base_url:
+            errs.append(f"runtimes.{n}: base_url is required")
+        if rs.api_key_env and not __import__("os").environ.get(rs.api_key_env):
+            warns.append(f"runtimes.{n}: {rs.api_key_env} is not set")
     nodes = node_registry()
     roles: dict = {}
     for n in list_role_names(cfg):
@@ -47,6 +54,13 @@ def validate(cfg: ProjectConfig) -> tuple[list[str], list[str]]:
         for kname in r.knowledge:
             if kname not in cfg.knowledge:
                 errs.append(f"role {r.name}: unknown knowledge source {kname!r}")
+        if r.runtime and r.runtime not in cfg.runtimes:
+            errs.append(f"role {r.name}: unknown runtime {r.runtime!r} (define it under `runtimes:`)")
+        elif r.runtime and cfg.runtimes[r.runtime].type == "openai_compat":
+            if r.kind == "worker":
+                errs.append(f"role {r.name}: runtime {r.runtime!r} (openai_compat) has no tools, so it can only serve chat roles")
+            if r.model in ("sonnet", "opus", "haiku"):
+                errs.append(f"role {r.name}: set `model:` to a model name the {r.runtime!r} endpoint serves, not {r.model!r}")
         for s in r.skills:
             if not find_skill(cfg, s):
                 errs.append(f"role {r.name}: unknown skill {s!r}")
