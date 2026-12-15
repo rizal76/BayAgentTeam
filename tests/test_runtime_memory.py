@@ -1,4 +1,5 @@
 import json
+import shlex
 import os
 import stat
 
@@ -12,7 +13,7 @@ from bayagentteam.core.models import RunRequest
 def fake_claude(tmp_path, payload: dict | str, code: int = 0):
     f = tmp_path / "claude"
     out = payload if isinstance(payload, str) else json.dumps(payload)
-    f.write_text(f"#!/bin/sh\nprintf '%s' '{out}'\nexit {code}\n")
+    f.write_text(f"#!/bin/sh\nprintf '%s' {shlex.quote(out)}\nexit {code}\n")
     f.chmod(f.stat().st_mode | stat.S_IEXEC)
     return str(f)
 
@@ -57,8 +58,10 @@ def test_error_codes(world, tmp_path, payload, code):
     assert not r.ok and r.error == code
 
 
-def test_rate_limit_raises_with_a_retry_time(world, tmp_path):
-    rt = ClaudeCli(world.cfg, fake_claude(tmp_path, {"is_error": True, "subtype": "success", "result": "Claude usage limit reached"}))
+@pytest.mark.parametrize("msg", ["Claude usage limit reached", "You've hit your 5-hour limit · resets 12:50am (Asia/Jakarta)",
+                                 "You've hit your weekly limit"])
+def test_rate_limit_raises_with_a_retry_time(world, tmp_path, msg):
+    rt = ClaudeCli(world.cfg, fake_claude(tmp_path, {"is_error": True, "subtype": "success", "result": msg}))
     with pytest.raises(RateLimited) as e:
         rt.run(req())
     assert e.value.retry_at

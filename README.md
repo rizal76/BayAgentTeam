@@ -53,6 +53,7 @@ Then read the plan comment on the ticket, open the PR, and comment `/approve`, `
 | Layers | pack > `~/.bayagentteam/library` > built-in | first match wins |
 | Memory | notes scoped `owner` / `role` / `project` | written only by a validated curator after your `/changes` feedback; `memory list|forget|seed` |
 | Knowledge | `markdown` folder or `http_rag` endpoint | top passages are added to a role's prompt |
+| Web | `tools: [WebSearch, WebFetch]` on a chat role | read-only web access; a chat role gets no other tool ([ADR 0019](docs/adr/0019-chat-roles-read-the-web.md)) |
 
 A role file:
 
@@ -218,7 +219,7 @@ Honest limits: Langfuse was verified on a self-hosted 4.x server only (not Langf
 
 **Personal use.** Subscription mode runs under *your own* Claude login on *your own* machine. Anthropic's terms restrict offering claude.ai login in third-party products; check the current terms for your plan before running unattended, or use a gateway / cloud provider.
 
-Design decisions: [`docs/adr/`](docs/adr) (18 ADRs). As-built architecture: [`docs/architecture.md`](docs/architecture.md).
+Design decisions: [`docs/adr/`](docs/adr) (19 ADRs). As-built architecture: [`docs/architecture.md`](docs/architecture.md).
 
 ## Development
 

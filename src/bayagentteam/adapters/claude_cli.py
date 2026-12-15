@@ -16,7 +16,7 @@ from ..core.errors import RateLimited
 from ..core.models import AuthStatus, RunRequest, RunResult
 
 HERMETIC = ["--setting-sources", "project", "--disable-slash-commands", "--strict-mcp-config", "--no-session-persistence"]
-_RATE = re.compile(r"usage limit|rate.?limit|limit reached|429|overloaded|too many requests", re.I)
+_RATE = re.compile(r"usage limit|rate.?limit|limit reached|hit your [\w -]*limit|429|overloaded|too many requests", re.I)  # "You've hit your 5-hour limit"
 _AUTH = re.compile(r"not logged in|please run /login|invalid api key|authentication|oauth token|credentials", re.I)
 _EXPIRED = re.compile(r"expired|revoked", re.I)
 # The runner needs these; the agents it launches (and the shell commands they run) must not see them.
