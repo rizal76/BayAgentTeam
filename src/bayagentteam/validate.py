@@ -11,6 +11,7 @@ from .plugins import adapters
 
 def validate(cfg: ProjectConfig) -> tuple[list[str], list[str]]:
     from .engine.compiler import node_registry
+    from .engine.context import CHAT_TOOLS
 
     errs: list[str] = []
     warns: list[str] = []
@@ -64,6 +65,8 @@ def validate(cfg: ProjectConfig) -> tuple[list[str], list[str]]:
         for s in r.skills:
             if not find_skill(cfg, s):
                 errs.append(f"role {r.name}: unknown skill {s!r}")
+        if r.kind == "chat" and set(r.tools) - CHAT_TOOLS:
+            errs.append(f"role {r.name}: a chat role may only use {sorted(CHAT_TOOLS)}, not {sorted(set(r.tools) - CHAT_TOOLS)}")
         if r.kind == "worker" and not any(rk.kind in r.repo_kinds for rk in cfg.repos.values()):
             warns.append(f"role {r.name}: no repo of kinds {r.repo_kinds}; it can never run in this project")
     for rule in cfg.workflows:

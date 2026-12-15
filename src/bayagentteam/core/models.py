@@ -71,6 +71,7 @@ class Step(BaseModel):
     goal: str
     acceptance: list[str] = []
     depends_on: list[str] = []
+    reads: list[str] = Field(default=[], description="other repos this step must read but not change, e.g. code an investigation or plan in docs is about")
 
 
 class Plan(BaseModel):
@@ -85,6 +86,8 @@ class StepState(TypedDict, total=False):
     goal: str
     acceptance: list[str]
     depends_on: list[str]
+    reads: list[str]
+    read_copies: dict[str, str]
     status: StepStatus
     branch: str
     worktree: str

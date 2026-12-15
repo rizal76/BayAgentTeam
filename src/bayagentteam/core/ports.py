@@ -31,6 +31,7 @@ class Workspace(Protocol):
     def push(self, repo_key: str, path: str, branch: str) -> None: ...
     def fingerprint(self, paths: list[str]) -> str: ...  # HEAD + status of each path, to detect edits
     def remove(self, repo_key: str, path: str) -> None: ...
+    def snapshot(self, t: Ticket, repo_key: str) -> str: ...  # read-only copy of origin/<base> for reference
 
 
 class ClaudeRuntime(Protocol):
