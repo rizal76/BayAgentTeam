@@ -59,8 +59,11 @@ class Context:
         passages = self.knowledge.search(role.knowledge, query) if role.knowledge else []
         return assemble(role, self.project.root, notes, passages, load_skills(self.project, role))
 
-    def env_for_repos(self) -> dict[str, str]:
-        return {f"BAT_REPO_PATH_{k.upper()}": str(self.project.expand(r.path)) for k, r in self.project.repos.items()}
+    def env_for_repos(self, steps: list[dict] = ()) -> dict[str, str]:
+        """BAT_REPO_PATH_<REPO> for setup/test commands: the ticket's own worktree once it has one, else the main clone,
+        so a ticket that changes shared and backend tests backend against its shared change."""
+        env = {f"BAT_REPO_PATH_{k.upper()}": str(self.project.expand(r.path)) for k, r in self.project.repos.items()}
+        return env | {f"BAT_REPO_PATH_{s['repo'].upper()}": s["worktree"] for s in steps if s.get("worktree")}
 
     @contextmanager
     def runtime_slot(self):

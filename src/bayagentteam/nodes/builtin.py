@@ -150,7 +150,7 @@ class Implement(Node):
         role = ctx.role(step["role"])
         ws = ctx.ports.workspace
         branch, path = ws.ensure(t, step["repo"])
-        env = {**os.environ, **ctx.env_for_repos()}
+        env = {**os.environ, **ctx.env_for_repos(state["steps"])}
         if repo.setup_cmd and not step.get("setup_done"):
             r = subprocess.run(repo.setup_cmd, shell=True, cwd=path, env=env, capture_output=True, text=True, timeout=cfg.limits.test_timeout_s)
             if r.returncode:
@@ -197,7 +197,7 @@ class Verify(Node):
             problem = "The worker made no changes."
         if not problem and repo.test_cmd:
             try:
-                r = subprocess.run(repo.test_cmd, shell=True, cwd=step["worktree"], env={**os.environ, **ctx.env_for_repos()},
+                r = subprocess.run(repo.test_cmd, shell=True, cwd=step["worktree"], env={**os.environ, **ctx.env_for_repos(state["steps"])},
                                    capture_output=True, text=True, timeout=cfg.limits.test_timeout_s)
                 if r.returncode:
                     problem = f"`{repo.test_cmd}` exited {r.returncode}:\n{tail(r.stdout + r.stderr)}"

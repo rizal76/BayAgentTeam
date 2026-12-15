@@ -21,7 +21,8 @@ _AUTH = re.compile(r"not logged in|please run /login|invalid api key|authenticat
 _EXPIRED = re.compile(r"expired|revoked", re.I)
 # The runner needs these; the agents it launches (and the shell commands they run) must not see them.
 # An API key would also bypass the subscription.
-PRIVATE_ENV = {"ANTHROPIC_API_KEY", "BAT_DATABASE_URL", "LANGFUSE_SECRET_KEY"}
+# Runner-only secrets: setup/test commands see them, agent processes do not (NODE_AUTH_TOKEN is often a whole gh token).
+PRIVATE_ENV = {"ANTHROPIC_API_KEY", "BAT_DATABASE_URL", "LANGFUSE_SECRET_KEY", "NODE_AUTH_TOKEN"}
 
 
 class ClaudeCli:
