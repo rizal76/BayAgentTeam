@@ -55,6 +55,17 @@ class GitWorkspace:
             self._git(main, "worktree", "add", "-b", branch, str(path), self._base_ref(main, repo.base))
         return branch, str(path)
 
+    def snapshot(self, t: Ticket, repo_key: str) -> str:
+        """A detached worktree of the base branch that a step may read but not change (its fingerprint is checked)."""
+        repo, main = self.cfg.repos[repo_key], self._main(repo_key)
+        path = self.ticket_dir(t) / "_read" / repo_key
+        if not (path / ".git").exists():
+            if self._git(main, "remote", check=False):
+                self._git(main, "fetch", "-q", "origin", repo.base, check=False)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._git(main, "worktree", "add", "--detach", str(path), self._base_ref(main, repo.base))
+        return str(path)
+
     def commit_all(self, path: str, message: str) -> bool:
         self._git(path, "add", "-A")
         if subprocess.run(["git", "-C", path, "diff", "--cached", "--quiet"], env=self.env).returncode == 0:

@@ -1,6 +1,6 @@
 # ADR 0011: Local JSONL tracing first, Langfuse later
 
-Status: Accepted · Date: 2026-12-14
+Status: **Superseded by [ADR 0016](0016-langfuse-tracing.md)** (Langfuse added; the JSONL file is still written) · Date: 2026-12-14
 
 ## Context
 Observability is required, but Langfuse needs a service and a key.

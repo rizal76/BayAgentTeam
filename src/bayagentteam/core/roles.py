@@ -71,7 +71,7 @@ def load_role(cfg: ProjectConfig, name: str) -> Role:
     try:
         return Role(
             name=fm.get("name", name), kind=fm["kind"], layer=layer, repo_kinds=fm["repo_kinds"],
-            model=fm.get("model", cfg.settings.default_model), max_turns=fm.get("max_turns", cfg.limits.worker_max_turns),
+            model=fm.get("model", cfg.settings.default_model), runtime=fm.get("runtime"), max_turns=fm.get("max_turns", cfg.limits.worker_max_turns),
             tools=fm["tools"], deny=fm["deny"],
             memory_read=mem.get("read", ["owner", "role", "project"]), memory_write=mem.get("write", ["role", "project"]),
             knowledge=fm["knowledge"], always_load=fm["always_load"], skills=fm["skills"], output=fm.get("output", "markdown"), prompt=body,

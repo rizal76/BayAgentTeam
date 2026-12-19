@@ -32,7 +32,7 @@ class Owner(BaseModel):
 
 
 class Auth(BaseModel):
-    mode: str = "subscription"  # subscription | api_key (api_key is not implemented yet)
+    mode: str = "subscription"  # subscription only; other endpoints go through runtime.env / runtimes (ADR 0017)
     oauth_token_env: str | None = None
 
 
@@ -41,8 +41,6 @@ class Adapters(BaseModel):
     code_host: str = "github"
     workspace: str = "git-worktree"
     runtime: str = "claude_cli"
-    memory_store: str = "sqlite"
-    checkpointer: str = "sqlite"
     notifier: str = "ticket-comment"
     tracer: str = "jsonl"
 
@@ -50,7 +48,8 @@ class Adapters(BaseModel):
 class Settings(BaseModel):
     poll_seconds: int = 45
     work_root: str = "~/agent-work"
-    db_path: str = "~/.bayagentteam/state.db"
+    db_path: str = "~/.bayagentteam/state.db"  # SQLite file, used when no database_url
+    database_url: str | None = None  # postgres://user:pass@host/db; BAT_DATABASE_URL overrides it
     default_model: str = "sonnet"
     agent_name: str = "BayAgentTeam"
     agent_email: str = "bayagentteam-bot@users.noreply.github.com"
@@ -59,6 +58,16 @@ class Settings(BaseModel):
 class RuntimeCfg(BaseModel):
     max_parallel: int = 1
     rate_limit_wait_minutes: int = 30
+    env: dict[str, str] = {}  # extra environment for the Claude Code CLI, e.g. ANTHROPIC_BASE_URL to reach a gateway
+
+
+class RuntimeSpec(BaseModel):
+    """A named runtime a role can pick with `runtime: <name>`."""
+    type: str = "openai_compat"  # openai_compat | claude_cli
+    base_url: str | None = None  # openai_compat
+    api_key_env: str | None = None  # name of the env var that holds the key
+    timeout_s: int = 600
+    env: dict[str, str] = {}  # claude_cli
 
 
 class Limits(BaseModel):
@@ -101,6 +110,7 @@ class ProjectConfig(BaseModel):
     adapters: Adapters = Adapters()
     settings: Settings = Settings()
     runtime: RuntimeCfg = RuntimeCfg()
+    runtimes: dict[str, RuntimeSpec] = {}
     limits: Limits = Limits()
     board: Board = Board()
     github_token_env: str | None = None

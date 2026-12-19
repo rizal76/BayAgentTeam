@@ -18,6 +18,7 @@ from ..memory.service import MemoryService
 from .store import Store
 
 BLOCKING = {"auth_missing", "auth_expired", "tool_denied"}
+CHAT_TOOLS = {"WebSearch", "WebFetch"}  # read-only tools a chat role may list (ADR 0019); it never edits files
 
 
 @dataclass
@@ -59,8 +60,11 @@ class Context:
         passages = self.knowledge.search(role.knowledge, query) if role.knowledge else []
         return assemble(role, self.project.root, notes, passages, load_skills(self.project, role))
 
-    def env_for_repos(self) -> dict[str, str]:
-        return {f"BAT_REPO_PATH_{k.upper()}": str(self.project.expand(r.path)) for k, r in self.project.repos.items()}
+    def env_for_repos(self, steps: list[dict] = ()) -> dict[str, str]:
+        """BAT_REPO_PATH_<REPO> for setup/test commands: the ticket's own worktree once it has one, else the main clone,
+        so a ticket that changes shared and backend tests backend against its shared change."""
+        env = {f"BAT_REPO_PATH_{k.upper()}": str(self.project.expand(r.path)) for k, r in self.project.repos.items()}
+        return env | {f"BAT_REPO_PATH_{s['repo'].upper()}": s["worktree"] for s in steps if s.get("worktree")}
 
     @contextmanager
     def runtime_slot(self):
@@ -78,11 +82,11 @@ class Context:
         worker = role.kind == "worker"
         req = RunRequest(
             role=role.name, prompt=prompt, system=self.system_for(role, query or prompt), cwd=cwd or self.scratch(),
-            add_dirs=[*(add_dirs or []), *(str(d) for _, _, d in load_skills(self.project, role))], tools=role.tools if worker else [], deny=role.deny if worker else [], schema=schema,
+            add_dirs=[*(add_dirs or []), *(str(d) for _, _, d in load_skills(self.project, role))], tools=role.tools if worker else [t for t in role.tools if t in CHAT_TOOLS], deny=role.deny if worker else [], schema=schema,
             model=role.model, max_turns=role.max_turns, meta=meta or {})
-        with self.runtime_slot(), self.ports.tracer.span(node, role=role.name, project=self.project.name, run=self.current_run) as sp:
-            res = self.ports.runtime.run(req)
-            sp.update(ok=res.ok, turns=res.turns, cost=res.cost_estimate, error=res.error)
+        with self.runtime_slot(), self.ports.tracer.span(node, role=role.name, model=role.model, project=self.project.name, run=self.current_run) as sp:
+            res = self.ports.runtime_for(role.runtime).run(req)
+            sp.update(ok=res.ok, turns=res.turns, cost=res.cost_estimate, usage=res.usage, error=res.error)
         if self.current_run:
             self.store.usage_add(self.current_run, node, role.name, role.model, res.turns, res.cost_estimate or 0.0)
         if res.error in BLOCKING:
@@ -90,15 +94,34 @@ class Context:
         return res
 
 
-def build_context(cfg: ProjectConfig, ports: Ports | None = None, store: Store | None = None, runtime: str | None = None) -> Context:
-    from langgraph.checkpoint.sqlite import SqliteSaver
+def open_store(cfg: ProjectConfig) -> Store:
+    return Store(os.environ.get("BAT_DATABASE_URL") or cfg.settings.database_url or cfg.settings.db_path)
+
+
+def make_checkpointer(store: Store):
+    """LangGraph checkpoints live in the same database as the run table."""
+    if store.kind == "postgres":
+        import psycopg
+        from langgraph.checkpoint.postgres import PostgresSaver
+        from psycopg.rows import dict_row
+
+        saver = PostgresSaver(psycopg.connect(store.target, autocommit=True, row_factory=dict_row))
+        with store.advisory():
+            saver.setup()
+        return saver
     import sqlite3
 
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    saver = SqliteSaver(sqlite3.connect(store.target, check_same_thread=False))
+    saver.setup()
+    return saver
+
+
+def build_context(cfg: ProjectConfig, ports: Ports | None = None, store: Store | None = None, runtime: str | None = None) -> Context:
     from ..plugins import build_ports
 
-    store = store or Store(cfg.settings.db_path)
-    conn = sqlite3.connect(store.path, check_same_thread=False)
-    saver = SqliteSaver(conn)
-    saver.setup()
+    store = store or open_store(cfg)
     return Context(project=cfg, ports=ports or build_ports(cfg, runtime), store=store,
-                   memory=MemoryService(store, cfg.name, cfg.root), knowledge=KnowledgeService(cfg), checkpointer=saver)
+                   memory=MemoryService(store, cfg.name, cfg.root), knowledge=KnowledgeService(cfg),
+                   checkpointer=make_checkpointer(store))

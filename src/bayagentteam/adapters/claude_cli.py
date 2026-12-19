@@ -16,17 +16,27 @@ from ..core.errors import RateLimited
 from ..core.models import AuthStatus, RunRequest, RunResult
 
 HERMETIC = ["--setting-sources", "project", "--disable-slash-commands", "--strict-mcp-config", "--no-session-persistence"]
-_RATE = re.compile(r"usage limit|rate.?limit|limit reached|429|overloaded|too many requests", re.I)
+_RATE = re.compile(r"usage limit|rate.?limit|limit reached|hit your [\w -]*limit|429|overloaded|too many requests", re.I)  # "You've hit your 5-hour limit"
 _AUTH = re.compile(r"not logged in|please run /login|invalid api key|authentication|oauth token|credentials", re.I)
 _EXPIRED = re.compile(r"expired|revoked", re.I)
+# The runner needs these; the agents it launches (and the shell commands they run) must not see them.
+# An API key would also bypass the subscription.
+# Runner-only secrets: setup/test commands see them, agent processes do not (NODE_AUTH_TOKEN is often a whole gh token).
+PRIVATE_ENV = {"ANTHROPIC_API_KEY", "BAT_DATABASE_URL", "LANGFUSE_SECRET_KEY", "NODE_AUTH_TOKEN"}
 
 
 class ClaudeCli:
-    def __init__(self, cfg: ProjectConfig, binary: str = "claude"):
+    def __init__(self, cfg: ProjectConfig, binary: str = "claude", spec=None):
         self.cfg, self.bin = cfg, binary
+        self.extra_env = dict(spec.env if spec else cfg.runtime.env)  # e.g. ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_BEDROCK
 
     def _env(self) -> dict[str, str]:
-        env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}  # API key would bypass the subscription
+        env = {k: v for k, v in os.environ.items() if k not in PRIVATE_ENV} | self.extra_env
+        if self.extra_env and "CLAUDE_CONFIG_DIR" not in self.extra_env:
+            # Another endpoint must never receive the owner's stored subscription login: the CLI prefers it over an API key.
+            d = self.cfg.expand(self.cfg.settings.work_root) / self.cfg.name / "claude-config-gateway"
+            d.mkdir(parents=True, exist_ok=True)
+            env["CLAUDE_CONFIG_DIR"] = str(d)
         tok = self.cfg.auth.oauth_token_env
         if tok and os.environ.get(tok):
             env["CLAUDE_CODE_OAUTH_TOKEN"] = os.environ[tok]
@@ -79,11 +89,14 @@ class ClaudeCli:
         return out
 
     def check(self) -> AuthStatus:
-        if os.environ.get("ANTHROPIC_API_KEY"):
+        if os.environ.get("ANTHROPIC_API_KEY") and not self.extra_env:
             return AuthStatus(ok=False, credential="api_key", detail="ANTHROPIC_API_KEY is set; unset it to stay on the subscription")
         tok = self.cfg.auth.oauth_token_env
-        cred = "oauth_token" if tok and os.environ.get(tok) else "subscription"
-        r = subprocess.run([self.bin, "auth", "status", "--text"], capture_output=True, text=True, env=self._env(), timeout=60)
+        cred = "gateway" if self.extra_env else "oauth_token" if tok and os.environ.get(tok) else "subscription"
+        if self.extra_env:  # a gateway has no `claude auth login`: the probe call below is the check
+            r = subprocess.CompletedProcess([], 0, "gateway", "")
+        else:
+            r = subprocess.run([self.bin, "auth", "status", "--text"], capture_output=True, text=True, env=self._env(), timeout=60)
         detail = (r.stdout + r.stderr).strip().splitlines()[:1]  # first line only: later lines hold the account email
         if r.returncode and cred == "subscription":
             return AuthStatus(ok=False, credential="none", detail="not logged in: run `claude auth login`. " + " ".join(detail))

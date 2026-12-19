@@ -71,8 +71,29 @@ def cmd_doctor(args) -> int:
         line(not errs, f"pack {cfg.name} validates" + (f" ({len(errs)} errors, run `validate`)" if errs else ""))
         ctx = build_context(cfg, runtime="dry-run" if args.dry_run else None)
         st = ctx.ports.runtime.check()
-        line(st.ok, f"{cfg.name}: Claude runtime credential={st.credential} {st.detail}")
+        line(st.ok, f"{cfg.name}: default runtime credential={st.credential} {st.detail}")
+        for rname, rt in ctx.ports.runtimes.items():
+            st = rt.check()
+            line(st.ok, f"{cfg.name}: runtime {rname} credential={st.credential} {st.detail}")
     return 0 if ok else 1
+
+
+def cmd_migrate_state(args) -> int:
+    from .engine.context import open_store
+    from .engine.migrate import migrate_sqlite
+    from .engine.store import Store
+
+    cfg = _packs(args)[0]
+    src = os.path.expanduser(args.source or cfg.settings.db_path)
+    dst = Store(args.to) if args.to else open_store(cfg)
+    if dst.kind == "sqlite" and os.path.realpath(dst.target) == os.path.realpath(src):
+        raise BatError("source and target are the same database")
+    if not os.path.isfile(src):
+        raise BatError(f"no SQLite file at {src}")
+    for table, n in migrate_sqlite(src, dst, None if args.all_projects else cfg.name).items():
+        print(f"{table:10} found {n['found']:4}  copied {n['copied']:4}  (already there: {n['found'] - n['copied']})")
+    print(f"source {src} was only read; keep it as the rollback copy. Set BAT_DATABASE_URL to use the new database.")
+    return 0
 
 
 def cmd_once(args) -> int:
@@ -179,6 +200,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("role")
     p.add_argument("question")
     p.add_argument("--dry-run", action="store_true")
+    p = add("migrate-state", cmd_migrate_state)
+    p.add_argument("--from", dest="source", help="SQLite file (default: the pack's settings.db_path)")
+    p.add_argument("--to", help="postgres:// URL (default: BAT_DATABASE_URL / settings.database_url)")
+    p.add_argument("--all-projects", action="store_true", help="copy every project in the file, not just this pack's")
     add("roles", cmd_roles)
     add("tickets", cmd_tickets)
     p = add("ticket-new", cmd_ticket_new)

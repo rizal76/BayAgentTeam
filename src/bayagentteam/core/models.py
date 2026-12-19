@@ -51,6 +51,7 @@ class Role(BaseModel):
     layer: str = "builtin"  # pack, library or builtin
     repo_kinds: list[str] = []
     model: str = "sonnet"
+    runtime: str | None = None  # a key of project `runtimes:`; None = the default runtime
     max_turns: int = 20
     tools: list[str] = []
     deny: list[str] = []
@@ -70,6 +71,7 @@ class Step(BaseModel):
     goal: str
     acceptance: list[str] = []
     depends_on: list[str] = []
+    reads: list[str] = Field(default=[], description="other repos this step must read but not change, e.g. code an investigation or plan in docs is about")
 
 
 class Plan(BaseModel):
@@ -84,6 +86,8 @@ class StepState(TypedDict, total=False):
     goal: str
     acceptance: list[str]
     depends_on: list[str]
+    reads: list[str]
+    read_copies: dict[str, str]
     status: StepStatus
     branch: str
     worktree: str

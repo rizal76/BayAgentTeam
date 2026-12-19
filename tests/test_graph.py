@@ -216,3 +216,96 @@ def test_local_branch_mode_never_pushes_and_is_decided_on_the_ticket(tmp_path):
     w.tasks.say(t.number, "/approve")
     w.once()
     assert w.tasks.status(t.number) == "done"
+
+
+def _chat_world(tmp_path, tools: str = ""):
+    w = World(tmp_path, extra={"workflows": [{"file": "ask"}]})
+    (w.cfg.root / "workflows").mkdir()
+    (w.cfg.root / "workflows/ask.yaml").write_text(
+        "name: ask\nstart: ask\nnodes:\n  ask: {use: chat_reply, role: helper}\n  gate: {use: owner_gate, stage: chat}\n  done: {use: finish}\n"
+        "  rej: {use: rejected}\nedges:\n  - {from: ask, to: gate}\n  - {from: gate, to: done, when: approve}\n"
+        "  - {from: gate, to: ask, when: changes}\n  - {from: gate, to: rej, when: reject}\n  - {from: done, to: END}\n  - {from: rej, to: END}\n")
+    (w.cfg.root / "roles").mkdir()
+    (w.cfg.root / "roles/helper.md").write_text(f"---\nname: helper\nkind: chat\ntools: [{tools}]\n---\nAnswer.\n")
+    return w
+
+
+def test_chat_changes_posts_the_revised_answer(tmp_path):
+    w = _chat_world(tmp_path)
+    answers = iter(["first answer", "second answer"])
+    w.runtime.handler = lambda r: None if r.schema_ else RunResult(ok=True, text=next(answers), turns=1)  # the curator gets the default
+    t = w.tasks.add("A question")
+    w.once()
+    w.tasks.say(t.number, "/changes shorter please")
+    w.once()
+    assert comments_with(w, t.number, "second answer"), "the revision got its own comment key"
+    assert "shorter please" in w.runtime.calls[-1].prompt
+
+
+def test_chat_role_gets_only_read_only_web_tools(tmp_path):
+    from bayagentteam.validate import validate
+
+    w = _chat_world(tmp_path, "WebSearch, WebFetch")
+    w.tasks.add("Look it up")
+    w.once()
+    assert w.runtime.calls[0].tools == ["WebSearch", "WebFetch"] and w.runtime.calls[0].deny == []
+    (w.cfg.root / "roles/helper.md").write_text("---\nname: helper\nkind: chat\ntools: [WebSearch, Bash]\n---\nAnswer.\n")
+    assert any("may only use" in e for e in validate(w.cfg)[0])
+
+
+def _plan_web_reads_app(reads):
+    def handler(req):
+        if "steps" in (req.schema_ or {}).get("properties", {}):
+            return RunResult(ok=True, turns=1, data={"summary": "write up web, reading app", "steps": [
+                {"id": "s1", "repo": "web", "role": "fullstack", "goal": "plan", "acceptance": ["a"], "reads": reads}]})
+    return handler
+
+
+def test_a_step_reads_other_repos_from_read_only_copies(tmp_path):
+    from pathlib import Path
+    w = World(tmp_path, repos=TWO)
+    w.runtime.handler = _plan_web_reads_app(["app"])
+    t = w.tasks.add("Investigate app, write the plan in web")
+    w.once()
+    assert w.tasks.status(t.number) == "review"
+    call = [c for c in w.runtime.calls if c.role == "fullstack"][0]
+    copy = [d for d in call.add_dirs if d.endswith("/_read/app")]
+    assert copy and Path(copy[0], ".git").exists(), "the app copy is readable by the step"
+    assert "Read-only copies" in call.prompt and copy[0] in call.prompt
+    assert len(w.code.prs) == 1 and all("/web/" in u for u in w.code.prs.values()), "no PR for a repo that was only read"
+    w.code.scripted = [Decision(kind="approve", repo="web", by="o", at="2999-01-01T00:00:00+00:00")]
+    w.once()
+    assert w.tasks.status(t.number) == "done" and not Path(copy[0]).exists(), "read copies go with the worktrees"
+
+
+def test_editing_a_read_only_copy_blocks_the_ticket(tmp_path):
+    from pathlib import Path
+    w = World(tmp_path, repos=TWO)
+    plan = _plan_web_reads_app(["app"])
+
+    def handler(req):
+        r = plan(req)
+        if r:
+            return r
+        if req.role == "fullstack":
+            Path([d for d in req.add_dirs if d.endswith("/_read/app")][0], "evil.txt").write_text("x")
+            Path(req.cwd, "change.txt").write_text("y")
+            return RunResult(ok=True, text="done", turns=1)
+
+    w.runtime.handler = handler
+    t = w.tasks.add("Investigate app")
+    w.once()
+    assert w.tasks.status(t.number) == "blocked"
+    assert any("read-only copy" in b for b in w.tasks.bodies(t.number))
+
+
+def test_reads_must_name_another_known_repo(tmp_path):
+    import pytest
+    from bayagentteam.core.errors import PlanInvalid
+    from bayagentteam.core.models import Plan
+    from bayagentteam.nodes.builtin import validate_plan
+    w = World(tmp_path, repos=TWO)
+    for bad in (["web"], ["nope"]):
+        p = Plan.model_validate({"summary": "x", "steps": [{"id": "s1", "repo": "web", "role": "fullstack", "goal": "g", "reads": bad}]})
+        with pytest.raises(PlanInvalid):
+            validate_plan(p, w.ctx)

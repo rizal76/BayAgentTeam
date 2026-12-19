@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from .models import AuthStatus, Decision, Passage, RunRequest, RunResult, Status, Ticket
@@ -31,6 +31,7 @@ class Workspace(Protocol):
     def push(self, repo_key: str, path: str, branch: str) -> None: ...
     def fingerprint(self, paths: list[str]) -> str: ...  # HEAD + status of each path, to detect edits
     def remove(self, repo_key: str, path: str) -> None: ...
+    def snapshot(self, t: Ticket, repo_key: str) -> str: ...  # read-only copy of origin/<base> for reference
 
 
 class ClaudeRuntime(Protocol):
@@ -61,3 +62,7 @@ class Ports:
     runtime: ClaudeRuntime
     notifier: Notifier
     tracer: Tracer
+    runtimes: dict[str, ClaudeRuntime] = field(default_factory=dict)  # named, picked by Role.runtime
+
+    def runtime_for(self, name: str | None) -> ClaudeRuntime:
+        return self.runtimes.get(name, self.runtime) if name else self.runtime

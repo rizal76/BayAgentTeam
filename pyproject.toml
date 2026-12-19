@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bayagentteam"
-version = "0.1.0"
+version = "0.2.0"
 description = "BayAgentTeam: turn any set of repos into a team of AI agents that take tickets, build in git worktrees, and stop at a human review gate."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2", "pyyaml>=6", "langgraph>=1.0", "langgraph-checkpoint-sqlite>=3"]
+dependencies = ["pydantic>=2", "pyyaml>=6", "langgraph>=1.0", "langgraph-checkpoint-sqlite>=3", "langgraph-checkpoint-postgres>=3", "psycopg[binary]>=3.2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
@@ -25,5 +25,5 @@ bayagentteam = ["library/roles/*.md", "library/workflows/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["e2e: talks to real GitHub; needs BAT_E2E_BOARD and BAT_E2E_REPO"]
-addopts = "-m 'not e2e'"
+markers = ["e2e: talks to real GitHub; needs BAT_E2E_BOARD and BAT_E2E_REPO", "live: talks to a real Langfuse; needs LANGFUSE_* variables"]
+addopts = "-m 'not e2e and not live'"

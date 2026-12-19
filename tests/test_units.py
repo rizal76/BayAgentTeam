@@ -103,3 +103,9 @@ def test_role_loads_only_its_own_skills_and_missing_skill_fails_validation(tmp_p
     assert "## Skill" not in assemble(load_role(cfg, "qa"), cfg.root, {}, [], [])  # other roles stay lean
     (tmp_path / "skills/anti-slop/SKILL.md").unlink()
     assert any("unknown skill 'anti-slop'" in e for e in validate(cfg)[0])
+
+
+def test_repo_paths_point_at_the_tickets_own_worktrees(world):
+    env = world.ctx.env_for_repos([{"repo": "app", "worktree": "/w/t1/app"}, {"repo": "app", "id": "x"}])
+    assert env["BAT_REPO_PATH_APP"] == "/w/t1/app"
+    assert world.ctx.env_for_repos()["BAT_REPO_PATH_APP"] == str(world.cfg.expand(world.cfg.repos["app"].path))
